@@ -2,20 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'providers/cart_provider.dart';
-import 'screens/catalog_screen.dart';
+import 'providers/favorites_provider.dart';
+import 'screens/product_list_screen.dart';
 
 void main() => runApp(const CoffeeApp());
 
-/// Bean & Brew: a Smart Catalog (LW8) with a global cart (LW9).
+/// Bean & Brew: one coffee menu loaded from the cloud (LAB 10),
+/// with a global cart (LAB 9) and favorites.
 class CoffeeApp extends StatelessWidget {
   const CoffeeApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // The provider sits ABOVE MaterialApp, so every screen / route
-    // (catalog, details, cart) can reach the same CartProvider.
-    return ChangeNotifierProvider(
-      create: (_) => CartProvider(),
+    // The providers sit ABOVE MaterialApp, so every screen / route
+    // (menu, details, cart) can reach the same cart and favorites.
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => CartProvider()),
+        ChangeNotifierProvider(create: (_) => FavoritesProvider()),
+      ],
       child: MaterialApp(
         title: 'Bean & Brew',
         debugShowCheckedModeBanner: false,
@@ -27,7 +32,7 @@ class CoffeeApp extends StatelessWidget {
             behavior: SnackBarBehavior.floating,
           ),
         ),
-        home: const CatalogScreen(),
+        home: const ProductListScreen(),
       ),
     );
   }

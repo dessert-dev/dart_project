@@ -1,0 +1,537 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+
+import 'package:coffee_house/main.dart';
+import 'package:coffee_house/models/drink.dart';
+import 'package:coffee_house/providers/cart_provider.dart';
+import 'package:coffee_house/providers/favorites_provider.dart';
+import 'package:coffee_house/screens/product_list_screen.dart';
+import 'package:coffee_house/services/product_service.dart';
+
+const _longTitle =
+    'Very Long Caramel Macchiato With Vanilla Milk And A Golden Caramel Lattice';
+
+/// A small fixture in the shape of api/menu.json.
+final _body = jsonEncode([
+  {
+    'id': 1,
+    'title': 'Test Latte',
+    'price': 1600,
+    'description': 'Double espresso with steamed milk.',
+    'category': 'Coffee',
+    'image': 'https://example.com/assets/images/latte.jpg',
+    'rating': {'rate': 4.8, 'count': 120},
+    'calories': 190,
+    'tags': ['Hot', 'Milk'],
+    'badge': 'Bestseller',
+  },
+  {
+    'id': 2,
+    'title': 'Test Cheesecake',
+    'price': 1800,
+    'description': 'Creamy New York style cheesecake.',
+    'category': 'Dessert',
+    'image': 'https://example.com/b.png',
+    'rating': {'rate': 4.7, 'count': 80},
+    'hasSizes': false,
+  },
+  {
+    'id': 3,
+    'title': _longTitle,
+    'price': 109.95,
+    'description': 'Smooth and a little bit indulgent.',
+    'category': 'Coffee',
+    'image': 'https://example.com/c.png',
+    'rating': {'rate': 3, 'count': 400},
+  },
+]);
+
+ProductService _okService({void Function()? onCall}) => ProductService(
+      client: MockClient((request) async {
+        onCall?.call();
+        return http.Response(_body, 200);
+      }),
+    );
+
+Widget _app(ProductService service, {double textScale = 1.0}) {
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider(create: (_) => CartProvider()),
+      ChangeNotifierProvider(create: (_) => FavoritesProvider()),
+    ],
+    child: MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: ProductListScreen(service: service),
+    ),
+  );
+}
+
+CartProvider _cart(WidgetTester tester) =>
+    tester.element(find.byType(Scaffold).first).read<CartProvider>();
+
+Future<void> _openMenu(WidgetTester tester) async {
+  await tester.pumpWidget(_app(_okService()));
+  await tester.pumpAndSettle();
+}
+
+/// Adds Test Latte (the first row) in size L through the S / M / L sheet.
+Future<void> _addLatte(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Add to cart').first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('size_large')));
+  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('confirmSize')));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('one cloud menu', () {
+    testWidgets('the app opens the menu screen, no cloud icon', (tester) async {
+      await tester.pumpWidget(const CoffeeApp());
+      expect(find.byType(ProductListScreen), findsOneWidget);
+      expect(find.text('Bean & Brew'), findsOneWidget);
+      expect(find.byTooltip('Cloud menu'), findsNothing);
+      expect(find.byIcon(Icons.cloud_outlined), findsNothing);
+    });
+
+    testWidgets('spinner while loading, then the product feed', (tester) async {
+      final completer = Completer<http.Response>();
+      final service = ProductService(
+        client: MockClient((r) => completer.future),
+      );
+
+      await tester.pumpWidget(_app(service));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      completer.complete(http.Response(_body, 200));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Test Latte'), findsOneWidget);
+      expect(find.byType(ListView), findsOneWidget);
+      expect(find.byType(Divider), findsWidgets);
+    });
+
+    testWidgets('error state shows Retry Connection and recovers', (
+      tester,
+    ) async {
+      var online = false;
+      final service = ProductService(
+        client: MockClient((request) async {
+          if (!online) throw http.ClientException('offline');
+          return http.Response(_body, 200);
+        }),
+      );
+
+      await tester.pumpWidget(_app(service));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Retry Connection'), findsOneWidget);
+      expect(find.text('No internet connection'), findsOneWidget);
+
+      online = true;
+      await tester.tap(find.text('Retry Connection'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Test Latte'), findsOneWidget);
+      expect(find.text('Retry Connection'), findsNothing);
+    });
+
+    testWidgets('pull to refresh re-fetches and shows "Menu updated"', (
+      tester,
+    ) async {
+      var calls = 0;
+      await tester.pumpWidget(_app(_okService(onCall: () => calls++)));
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(calls, 2);
+      expect(find.text('Menu updated'), findsOneWidget);
+    });
+
+    testWidgets('failed refresh keeps the list and shows a snackbar', (
+      tester,
+    ) async {
+      var online = true;
+      final service = ProductService(
+        client: MockClient((request) async {
+          if (!online) throw http.ClientException('offline');
+          return http.Response(_body, 200);
+        }),
+      );
+      await tester.pumpWidget(_app(service));
+      await tester.pumpAndSettle();
+
+      online = false;
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No internet connection'), findsOneWidget); // snackbar
+      expect(find.text('Test Latte'), findsOneWidget); // list stays
+      expect(find.text('Retry Connection'), findsNothing);
+    });
+  });
+
+  group('menu features', () {
+    testWidgets('toggle switches between list and grid', (tester) async {
+      await _openMenu(tester);
+
+      await tester.tap(find.byTooltip('Show grid'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GridView), findsOneWidget);
+      expect(find.byType(Divider), findsNothing);
+
+      await tester.tap(find.byTooltip('Show list'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Divider), findsWidgets);
+    });
+
+    testWidgets('search is debounced by 300 ms; clearing is immediate', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      expect(find.text('3 of 3 items'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'cheese');
+      await tester.pump(const Duration(milliseconds: 299));
+      expect(find.text('3 of 3 items'), findsOneWidget); // not filtered yet
+
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(find.text('1 of 3 items'), findsOneWidget);
+      expect(find.text('Test Latte'), findsNothing);
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pump();
+      expect(find.text('3 of 3 items'), findsOneWidget); // no waiting
+    });
+
+    testWidgets('typing again restarts the debounce timer', (tester) async {
+      await _openMenu(tester);
+
+      await tester.enterText(find.byType(TextField), 'che');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.enterText(find.byType(TextField), 'cheese');
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('3 of 3 items'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('1 of 3 items'), findsOneWidget);
+    });
+
+    testWidgets('category chips and "Nothing found" with Clear filters', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Dessert'));
+      await tester.pump();
+      expect(find.text('Test Cheesecake'), findsOneWidget);
+      expect(find.text('Test Latte'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Nothing found'), findsOneWidget);
+
+      await tester.tap(find.text('Clear filters'));
+      await tester.pump();
+      expect(find.text('3 of 3 items'), findsOneWidget);
+    });
+
+    testWidgets('sorting by price (low to high)', (tester) async {
+      await _openMenu(tester);
+      await tester.tap(find.byTooltip('Sort'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price: low to high'));
+      await tester.pumpAndSettle();
+
+      final first = tester.getTopLeft(find.text(_longTitle));
+      final latte = tester.getTopLeft(find.text('Test Latte'));
+      expect(first.dy < latte.dy, isTrue); // 110 < 1600
+    });
+
+    testWidgets('swipe left hides an item; UNDO restores it at its index', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+
+      await tester.drag(find.text('Test Cheesecake'), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Test Cheesecake'), findsNothing);
+      expect(
+        find.text('Test Cheesecake hidden from your menu'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('UNDO'));
+      await tester.pumpAndSettle();
+
+      final y = [
+        for (final t in ['Test Latte', 'Test Cheesecake', _longTitle])
+          tester.getTopLeft(find.text(t)).dy,
+      ];
+      expect(y[0] < y[1] && y[1] < y[2], isTrue); // original order
+    });
+
+    testWidgets('empty state appears and "Show all items" restores the menu', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+
+      for (final title in ['Test Latte', 'Test Cheesecake', _longTitle]) {
+        await tester.drag(find.text(title), const Offset(-600, 0));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Your menu is empty'), findsOneWidget);
+
+      await tester.tap(find.text('Show all items'));
+      await tester.pumpAndSettle();
+      expect(find.text('Test Latte'), findsOneWidget);
+      expect(find.text('3 of 3 items'), findsOneWidget);
+    });
+
+    testWidgets('swipe right marks a favorite and keeps the item', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+
+      await tester.drag(find.text('Test Latte'), const Offset(600, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Test Latte'), findsOneWidget);
+      expect(find.byTooltip('Remove from favorites'), findsOneWidget);
+
+      await tester.tap(find.text('Favorites'));
+      await tester.pump();
+      expect(find.text('Test Latte'), findsOneWidget);
+      expect(find.text('Test Cheesecake'), findsNothing);
+    });
+  });
+
+  group('cart', () {
+    testWidgets('quick add: sizes sheet for drinks, direct for desserts', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+
+      await _addLatte(tester);
+      expect(_cart(tester).totalCount, 1);
+      expect(_cart(tester).items.first.size.label, 'L');
+      expect(_cart(tester).items.first.drink.id, 'product_1');
+
+      // Cheesecake has no sizes: added immediately.
+      await tester.tap(find.byTooltip('Add to cart').first);
+      await tester.pumpAndSettle();
+      expect(_cart(tester).totalCount, 2);
+      expect(
+        find.descendant(of: find.byType(Badge), matching: find.text('2')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('cart badge stays in sync between list and cart screen', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      final badge = find.byType(Badge);
+
+      await _addLatte(tester);
+      expect(
+        find.descendant(of: badge, matching: find.text('1')),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Remove from cart'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Cart'));
+      await tester.pumpAndSettle();
+      expect(find.text('Total (1)'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Your cart is empty'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: badge, matching: find.text('1')),
+        findsNothing,
+      );
+      expect(find.byTooltip('Remove from cart'), findsNothing);
+    });
+
+    testWidgets('removing from the row removes ALL sizes; UNDO restores', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      await _addLatte(tester); // Latte L
+      final latte = _cart(tester).items.first.drink;
+      _cart(tester).add(latte, DrinkSize.small, 2); // Latte S x2
+      await tester.pump();
+      expect(_cart(tester).totalCount, 3);
+
+      await tester.tap(find.byTooltip('Remove from cart'));
+      await tester.pumpAndSettle();
+      expect(_cart(tester).isEmpty, isTrue);
+      expect(find.text('Test Latte removed from cart'), findsOneWidget);
+
+      await tester.tap(find.text('UNDO'));
+      await tester.pumpAndSettle();
+      expect(_cart(tester).items.length, 2);
+      expect(_cart(tester).items[0].size, DrinkSize.large);
+      expect(_cart(tester).items[1].size, DrinkSize.small);
+      expect(_cart(tester).totalCount, 3);
+    });
+
+    testWidgets('checkout shows the summary and clears the cart', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      await _addLatte(tester);
+      await tester.tap(find.byTooltip('Cart'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Checkout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Confirm your order'), findsOneWidget);
+
+      await tester.tap(find.text('Place order'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Order placed'), findsOneWidget);
+      expect(_cart(tester).isEmpty, isTrue);
+    });
+
+    testWidgets('Clear All empties the cart and UNDO brings it back', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      await _addLatte(tester);
+      await tester.tap(find.byTooltip('Add to cart').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Cart'));
+      await tester.pumpAndSettle();
+      expect(find.text('Total (2)'), findsOneWidget);
+
+      await tester.tap(find.text('Clear All'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Your cart is empty'), findsOneWidget);
+
+      await tester.tap(find.text('UNDO'));
+      await tester.pumpAndSettle();
+      expect(find.text('Total (2)'), findsOneWidget);
+    });
+  });
+
+  group('detail', () {
+    testWidgets('Hero, carousel views, counter, category and share', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      expect(find.byType(Hero), findsWidgets);
+
+      await tester.tap(find.text('Test Latte'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Product details'), findsOneWidget);
+      expect(find.text('1 / 3'), findsOneWidget);
+      expect(find.text('COFFEE'), findsOneWidget);
+      expect(find.text('Double espresso with steamed milk.'), findsOneWidget);
+
+      await tester.drag(find.byType(PageView), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 3'), findsOneWidget);
+      await tester.drag(find.byType(PageView), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 3'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Share'));
+      await tester.pumpAndSettle();
+      expect(find.text('narxoz://store/product/1'), findsOneWidget);
+    });
+
+    testWidgets('favorite is shared with the list; size, qty, add to cart', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      await tester.tap(find.text('Test Latte'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bestseller'), findsOneWidget);
+      expect(find.text('190 kcal'), findsOneWidget);
+      expect(find.text('Milk'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Add to favorites'));
+      await tester.pump();
+      expect(find.byTooltip('Remove from favorites'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('M'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('M'));
+      await tester.pump();
+      await tester.ensureVisible(find.byTooltip('Increase quantity'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Increase quantity'));
+      await tester.pump();
+      expect(find.textContaining('Add to Cart  3 800'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('addToCart')));
+      await tester.pump();
+      expect(_cart(tester).totalCount, 2);
+      expect(_cart(tester).totalPrice, 3800); // (1600 + 300) x 2
+
+      // The SnackBar "CART" action opens the cart screen.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('CART'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your cart'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Remove from favorites'), findsOneWidget);
+    });
+  });
+
+  for (final size in const [Size(320, 568), Size(390, 844), Size(1024, 768)]) {
+    for (final scale in const [1.0, 1.5]) {
+      testWidgets('no overflow at $size, text x$scale (list, grid, detail)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(_app(_okService(), textScale: scale));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byTooltip('Show grid'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byTooltip('Show list'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Test Latte'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey('addToCart')).hitTestable(),
+          findsOneWidget,
+        );
+      });
+    }
+  }
+}

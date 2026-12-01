@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Placeholder shown when every item of the catalog has been dismissed.
+/// Placeholder shown when every item of the menu has been hidden.
 class EmptyCatalog extends StatelessWidget {
   final VoidCallback onReset;
 
@@ -14,26 +14,26 @@ class EmptyCatalog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.inventory_2_outlined,
               size: 72,
-              color: Colors.black38,
+              color: Theme.of(context).colorScheme.outline,
             ),
             const SizedBox(height: 16),
             const Text(
-              'Catalog is Empty',
+              'Your menu is empty',
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
             const Text(
-              'You removed every item. Restore the initial data to continue.',
+              'You hid every item. Show them again to continue.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: onReset,
               icon: const Icon(Icons.restore),
-              label: const Text('Reset Catalog'),
+              label: const Text('Show all items'),
             ),
           ],
         ),

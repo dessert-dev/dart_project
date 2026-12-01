@@ -47,9 +47,10 @@ class _SizePickerSheetState extends State<_SizePickerSheet> {
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Choose a size',
-                style: TextStyle(color: Colors.black54),
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
               for (final size in DrinkSize.values)
@@ -58,15 +59,14 @@ class _SizePickerSheetState extends State<_SizePickerSheet> {
                   child: ListTile(
                     key: ValueKey('size_${size.name}'),
                     selected: _size == size,
-                    selectedTileColor: Theme.of(context)
-                        .colorScheme
-                        .primaryContainer,
+                    selectedTileColor:
+                        Theme.of(context).colorScheme.primaryContainer,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                       side: BorderSide(
                         color: _size == size
                             ? Theme.of(context).colorScheme.primary
-                            : Colors.black12,
+                            : Theme.of(context).colorScheme.outlineVariant,
                       ),
                     ),
                     leading: CircleAvatar(child: Text(size.label)),

@@ -5,22 +5,22 @@ enum DrinkSize { small, medium, large }
 
 extension DrinkSizeInfo on DrinkSize {
   String get label => switch (this) {
-    DrinkSize.small => 'S',
-    DrinkSize.medium => 'M',
-    DrinkSize.large => 'L',
-  };
+        DrinkSize.small => 'S',
+        DrinkSize.medium => 'M',
+        DrinkSize.large => 'L',
+      };
 
   String get volume => switch (this) {
-    DrinkSize.small => '250 ml',
-    DrinkSize.medium => '350 ml',
-    DrinkSize.large => '450 ml',
-  };
+        DrinkSize.small => '250 ml',
+        DrinkSize.medium => '350 ml',
+        DrinkSize.large => '450 ml',
+      };
 
   int get extraPrice => switch (this) {
-    DrinkSize.small => 0,
-    DrinkSize.medium => 300,
-    DrinkSize.large => 600,
-  };
+        DrinkSize.small => 0,
+        DrinkSize.medium => 300,
+        DrinkSize.large => 600,
+      };
 }
 
 /// One item of the menu (a drink or a dessert).
@@ -55,23 +55,6 @@ class Drink {
     this.image,
   });
 
-  /// A copy with a different id / badge (used for "new arrival" items).
-  Drink copyWith({String? id, String? badge}) => Drink(
-    id: id ?? this.id,
-    name: name,
-    category: category,
-    description: description,
-    price: price,
-    rating: rating,
-    calories: calories,
-    icon: icon,
-    color: color,
-    tags: tags,
-    hasSizes: hasSizes,
-    badge: badge ?? this.badge,
-    image: image,
-  );
-
   /// Price for the chosen size (desserts have a single size).
   int priceFor(DrinkSize size) => hasSizes ? price + size.extraPrice : price;
 }
@@ -91,8 +74,8 @@ class CartItem {
 /// 12500 -> "12 500 ₸"
 String formatPrice(int value) {
   final spaced = value.toString().replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
-    (match) => ' ',
-  );
+        RegExp(r'\B(?=(\d{3})+(?!\d))'),
+        (match) => ' ',
+      );
   return '$spaced ₸';
 }

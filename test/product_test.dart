@@ -50,6 +50,15 @@ void main() {
     final p = Product.fromJson({'id': 7, 'image': 'https://example.com/a.png'});
     expect(p.deepLink, 'narxoz://store/product/7');
     expect(p.galleryImages.length, 3);
+    expect(p.hasOwnGallery, isFalse);
+
+    final own = Product.fromJson({
+      'id': 7,
+      'image': 'a.png',
+      'images': ['a.png', 'b.png', 5],
+    });
+    expect(own.galleryImages, ['a.png', 'b.png']);
+    expect(own.hasOwnGallery, isTrue);
   });
 
   test('coffee fields: parsed when present, defaults when missing', () {
@@ -68,7 +77,8 @@ void main() {
 
     final dessert = Product.fromJson({'category': 'Dessert'});
     expect(dessert.hasSizes, isFalse);
-    final explicit = Product.fromJson({'category': 'Coffee', 'hasSizes': false});
+    final explicit =
+        Product.fromJson({'category': 'Coffee', 'hasSizes': false});
     expect(explicit.hasSizes, isFalse);
     final store = Product.fromJson({'category': "men's clothing"});
     expect(store.hasSizes, isFalse);
@@ -85,7 +95,7 @@ void main() {
       'image': 'assets/images/latte.jpg',
       'calories': 190,
     }).toDrink();
-    expect(d.id, 'cloud_3');
+    expect(d.id, 'product_3');
     expect(d.name, 'Latte');
     expect(d.price, 1600);
     expect(d.hasSizes, isTrue);

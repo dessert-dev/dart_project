@@ -30,7 +30,9 @@ class CatalogListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white, // opaque, so the swipe backgrounds stay hidden
+      color: Theme.of(context)
+          .colorScheme
+          .surfaceContainerLowest, // opaque, so the swipe backgrounds stay hidden
       child: InkWell(
         onTap: onTap,
         child: Padding(

@@ -14,7 +14,11 @@ class NoResults extends StatelessWidget {
       padding: const EdgeInsets.all(32),
       children: [
         const SizedBox(height: 24),
-        const Icon(Icons.search_off, size: 56, color: Colors.black38),
+        Icon(
+          Icons.search_off,
+          size: 56,
+          color: Theme.of(context).colorScheme.outline,
+        ),
         const SizedBox(height: 12),
         const Text(
           'Nothing found',

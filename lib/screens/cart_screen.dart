@@ -102,16 +102,16 @@ class CartScreen extends StatelessWidget {
       ),
       body: SafeArea(
         child: items.isEmpty
-            ? const Center(
+            ? Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.shopping_cart_outlined,
                         size: 56,
-                        color: Colors.black38,
+                        color: Theme.of(context).colorScheme.outline,
                       ),
                       SizedBox(height: 12),
                       Text(
@@ -145,9 +145,9 @@ class CartScreen extends StatelessWidget {
                               _removeLine(context, item);
                             } else {
                               context.read<CartProvider>().changeQuantity(
-                                item,
-                                -1,
-                              );
+                                    item,
+                                    -1,
+                                  );
                             }
                           },
                           onPlus: () => context
@@ -165,7 +165,7 @@ class CartScreen extends StatelessWidget {
           ? null
           : Material(
               elevation: 8,
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.surfaceContainerLowest,
               child: SafeArea(
                 top: false,
                 child: Padding(
@@ -308,7 +308,7 @@ class _CartLine extends StatelessWidget {
     final drink = item.drink;
     return Card(
       elevation: 0,
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
@@ -343,7 +343,9 @@ class _CartLine extends StatelessWidget {
                         drink.hasSizes
                             ? 'Size ${item.size.label} (${item.size.volume}) - ${formatPrice(item.unitPrice)}'
                             : formatPrice(item.unitPrice),
-                        style: const TextStyle(color: Colors.black54),
+                        style: TextStyle(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),

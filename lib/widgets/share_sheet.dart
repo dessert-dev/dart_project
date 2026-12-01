@@ -24,13 +24,15 @@ Future<void> showShareSheet(BuildContext context, Product product) {
               product.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.black54),
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.only(left: 12),
               decoration: BoxDecoration(
-                border: Border.all(color: Colors.black26),
+                border:
+                    Border.all(color: Theme.of(context).colorScheme.outline),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(

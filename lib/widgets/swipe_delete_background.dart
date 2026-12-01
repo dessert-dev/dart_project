@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Red background with a trash icon, revealed while an item is swiped
-/// right-to-left.
+/// right-to-left (the item is only hidden from the menu, with UNDO).
 class SwipeDeleteBackground extends StatelessWidget {
   final BorderRadius? borderRadius;
 
@@ -9,11 +9,13 @@ class SwipeDeleteBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(color: Colors.red, borderRadius: borderRadius),
-      child: const Icon(Icons.delete, color: Colors.white),
+      decoration:
+          BoxDecoration(color: scheme.error, borderRadius: borderRadius),
+      child: Icon(Icons.delete, color: scheme.onError),
     );
   }
 }

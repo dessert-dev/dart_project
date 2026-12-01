@@ -4,26 +4,18 @@ import 'package:provider/provider.dart';
 import '../models/drink.dart';
 import '../models/product.dart';
 import '../providers/cart_provider.dart';
+import '../providers/favorites_provider.dart';
 import '../widgets/image_carousel.dart';
 import '../widgets/share_sheet.dart';
 import 'cart_screen.dart';
 
-/// LAB 10 detail (Hero + photo carousel + Share) with the coffee_house detail
+/// Detail (Hero + photo carousel + Share) with the coffee_house detail
 /// features: favorite button, badge, tags, S / M / L size, quantity and a
 /// sticky "Add to cart" bar connected to the global cart.
 class ProductDetailScreen extends StatefulWidget {
   final Product product;
 
-  /// Favorites live in the list screen; they are optional here.
-  final bool Function()? isFavorite;
-  final VoidCallback? onToggleFavorite;
-
-  const ProductDetailScreen({
-    super.key,
-    required this.product,
-    this.isFavorite,
-    this.onToggleFavorite,
-  });
+  const ProductDetailScreen({super.key, required this.product});
 
   @override
   State<ProductDetailScreen> createState() => _ProductDetailScreenState();
@@ -36,11 +28,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Product get _p => widget.product;
   Drink get _drink => _p.toDrink();
   int get _unitPrice => _drink.priceFor(_size);
-
-  void _toggleFavorite() {
-    widget.onToggleFavorite?.call();
-    setState(() {});
-  }
 
   void _addToCart() {
     context.read<CartProvider>().add(_drink, _size, _quantity);
@@ -63,8 +50,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final canFavorite = widget.onToggleFavorite != null;
-    final isFavorite = widget.isFavorite?.call() ?? false;
+    final isFavorite = context.watch<FavoritesProvider>().isFavorite(_p.id);
 
     return Scaffold(
       appBar: AppBar(
@@ -89,23 +75,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ImageCarousel(
                     product: _p,
                     overlays: [
-                      if (canFavorite)
-                        Positioned(
-                          top: 12,
-                          left: 12,
-                          child: IconButton.filledTonal(
-                            tooltip: isFavorite
-                                ? 'Remove from favorites'
-                                : 'Add to favorites',
-                            onPressed: _toggleFavorite,
-                            icon: Icon(
-                              isFavorite
-                                  ? Icons.favorite
-                                  : Icons.favorite_border,
-                              color: isFavorite ? Colors.red : null,
-                            ),
+                      Positioned(
+                        top: 12,
+                        left: 12,
+                        child: IconButton.filledTonal(
+                          tooltip: isFavorite
+                              ? 'Remove from favorites'
+                              : 'Add to favorites',
+                          onPressed: () =>
+                              context.read<FavoritesProvider>().toggle(_p.id),
+                          icon: Icon(
+                            isFavorite ? Icons.favorite : Icons.favorite_border,
+                            color: isFavorite ? Colors.red : null,
                           ),
                         ),
+                      ),
                       if (_p.badge != null)
                         Positioned(
                           left: 12,
@@ -247,7 +231,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           const SizedBox(height: 6),
                           Text(
                             _size.volume,
-                            style: const TextStyle(color: Colors.black54),
+                            style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant),
                           ),
                           const SizedBox(height: 20),
                         ],
@@ -319,7 +306,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       // Sticky bottom action bar
       bottomNavigationBar: Material(
         elevation: 8,
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
         child: SafeArea(
           top: false,
           child: Padding(

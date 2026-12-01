@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 /// Search field, category chips and the "N of M items" line.
 class CatalogHeader extends StatelessWidget {
   final TextEditingController controller;
-  final String query;
   final String category;
   final bool onlyFavorites;
   final List<String> categories;
@@ -18,7 +17,6 @@ class CatalogHeader extends StatelessWidget {
   const CatalogHeader({
     super.key,
     required this.controller,
-    required this.query,
     required this.category,
     required this.onlyFavorites,
     required this.categories,
@@ -39,24 +37,28 @@ class CatalogHeader extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            controller: controller,
-            onChanged: onQueryChanged,
-            decoration: InputDecoration(
-              hintText: hint,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: query.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      icon: const Icon(Icons.close),
-                      onPressed: onClearQuery,
-                    ),
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
+          // The clear button follows the text, even before the debounce fires.
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (context, value, _) => TextField(
+              controller: controller,
+              onChanged: onQueryChanged,
+              decoration: InputDecoration(
+                hintText: hint,
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: value.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close),
+                        onPressed: onClearQuery,
+                      ),
+                filled: true,
+                fillColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
               ),
             ),
           ),

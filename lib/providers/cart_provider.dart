@@ -4,6 +4,14 @@ import 'package:flutter/foundation.dart';
 
 import '../models/drink.dart';
 
+/// A cart line that was removed, with the index it had (for UNDO).
+class RemovedLine {
+  final CartItem item;
+  final int index;
+
+  const RemovedLine(this.item, this.index);
+}
+
 /// The single, global shopping cart of the app (Lab 9).
 ///
 /// It extends [ChangeNotifier]: every method that changes the cart calls
@@ -49,6 +57,29 @@ class CartProvider extends ChangeNotifier {
     }
     add(drink, DrinkSize.small, 1);
     return true;
+  }
+
+  /// Removes EVERY line (all sizes) of one drink. Returns the removed lines
+  /// with their old indexes, so [restoreLines] can undo it exactly.
+  List<RemovedLine> removeDrink(String drinkId) {
+    final removed = <RemovedLine>[
+      for (var i = 0; i < _items.length; i++)
+        if (_items[i].drink.id == drinkId) RemovedLine(_items[i], i),
+    ];
+    if (removed.isEmpty) return removed;
+    _items.removeWhere((i) => i.drink.id == drinkId);
+    notifyListeners();
+    return removed;
+  }
+
+  /// UNDO for [removeDrink]: puts every line back at its old position.
+  void restoreLines(List<RemovedLine> lines) {
+    for (final line in lines) {
+      if (_items.contains(line.item)) continue;
+      final index = line.index > _items.length ? _items.length : line.index;
+      _items.insert(index, line.item);
+    }
+    notifyListeners();
   }
 
   /// +1 / -1 for one line. Never goes below 1 (use [removeLine] for that).

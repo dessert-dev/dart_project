@@ -15,7 +15,11 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.wifi_off_rounded, size: 72, color: Colors.black38),
+            Icon(
+              Icons.wifi_off_rounded,
+              size: 72,
+              color: Theme.of(context).colorScheme.outline,
+            ),
             const SizedBox(height: 16),
             const Text(
               'Connection problem',

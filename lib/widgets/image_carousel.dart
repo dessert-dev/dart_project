@@ -5,6 +5,10 @@ import 'product_image.dart';
 
 /// Swipeable gallery: PageView.builder + "1 / 3" counter + animated dots.
 /// Only the first page carries the Hero tag (a tag must be unique on a screen).
+///
+/// The API usually has one photo per product, so the 3 pages are 3 views of
+/// it: whole photo, full-bleed and close-up. If the product has its own
+/// `images` list, every page shows its own photo.
 class ImageCarousel extends StatefulWidget {
   final Product product;
 
@@ -22,8 +26,6 @@ class ImageCarousel extends StatefulWidget {
 }
 
 class _ImageCarouselState extends State<ImageCarousel> {
-  static const _tints = [Colors.white, Color(0xFFF5EBDD), Color(0xFFFFF5E6)];
-
   final _controller = PageController();
   int _index = 0;
 
@@ -33,10 +35,44 @@ class _ImageCarouselState extends State<ImageCarousel> {
     super.dispose();
   }
 
+  /// Page content: different "views" of the same photo.
+  Widget _page(String url, int i) {
+    if (widget.product.hasOwnGallery) {
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: ProductImage(url: url),
+      );
+    }
+    switch (i) {
+      case 0: // whole photo
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: ProductImage(url: url),
+        );
+      case 1: // full-bleed
+        return SizedBox.expand(
+            child: ProductImage(url: url, fit: BoxFit.cover));
+      default: // close-up: scaled and clipped
+        return ClipRect(
+          child: Transform.scale(
+            scale: 1.8,
+            child: SizedBox.expand(
+              child: ProductImage(url: url, fit: BoxFit.cover),
+            ),
+          ),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final images = widget.product.galleryImages;
-    final primary = Theme.of(context).colorScheme.primary;
+    final scheme = Theme.of(context).colorScheme;
+    final tints = [
+      scheme.surfaceContainerLowest,
+      scheme.surfaceContainer,
+      scheme.surfaceContainerHigh,
+    ];
 
     return SizedBox(
       height: 320,
@@ -47,18 +83,15 @@ class _ImageCarouselState extends State<ImageCarousel> {
             itemCount: images.length,
             onPageChanged: (i) => setState(() => _index = i),
             itemBuilder: (context, i) {
-              final image = Padding(
-                padding: const EdgeInsets.all(24),
-                child: ProductImage(url: images[i]),
-              );
+              final page = _page(images[i], i);
               return Container(
-                color: _tints[i % _tints.length],
+                color: tints[i % tints.length],
                 child: i == 0
                     ? Hero(
                         tag: 'product_image_${widget.product.id}',
-                        child: image,
+                        child: page,
                       )
-                    : image,
+                    : page,
               );
             },
           ),
@@ -69,7 +102,7 @@ class _ImageCarouselState extends State<ImageCarousel> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.black54,
+                color: Colors.black54, // chip over the photo
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
@@ -92,7 +125,7 @@ class _ImageCarouselState extends State<ImageCarousel> {
                     width: i == _index ? 22 : 8,
                     height: 8,
                     decoration: BoxDecoration(
-                      color: i == _index ? primary : Colors.black26,
+                      color: i == _index ? scheme.primary : scheme.outline,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
