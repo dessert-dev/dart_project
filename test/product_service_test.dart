@@ -55,7 +55,8 @@ void main() {
     await expectLater(
       service.fetchProducts(),
       throwsA(
-        isA<ApiException>().having((e) => e.message, 'message', contains('500')),
+        isA<ApiException>()
+            .having((e) => e.message, 'message', contains('500')),
       ),
     );
   });

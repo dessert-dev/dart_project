@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/drink.dart';
+import 'product_image.dart';
 
 /// Gradient banner with a big icon and the drink photo on top of it.
 /// Uses a Stack, so extra widgets (favorite button, badge) can be placed
@@ -23,14 +24,23 @@ class DrinkBanner extends StatelessWidget {
   });
 
   Widget _photo(String path) {
-    final fallback = const SizedBox.shrink();
+    const fallback = SizedBox.shrink();
     if (path.startsWith('http')) {
+      // Offline: show the bundled copy of the photo, if the app has one.
+      final bundled = ProductImage.bundledFallback(path);
       return Image.network(
         path,
         fit: BoxFit.cover,
         cacheWidth: 480,
         gaplessPlayback: true,
-        errorBuilder: (context, error, stackTrace) => fallback,
+        errorBuilder: (context, error, stackTrace) => bundled == null
+            ? fallback
+            : Image.asset(
+                bundled,
+                fit: BoxFit.cover,
+                cacheWidth: 480,
+                errorBuilder: (context, error, stackTrace) => fallback,
+              ),
       );
     }
     return Image.asset(

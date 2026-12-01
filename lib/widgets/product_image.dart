@@ -1,30 +1,45 @@
 import 'package:flutter/material.dart';
 
-/// Picture of a cloud product: a bundled asset (`assets/...`, used by the
-/// coffee menu JSON) or a network image (used by fakestoreapi.com).
-/// Shows a spinner while loading and a placeholder on error.
+/// Picture of a product: a bundled asset (`assets/...`) or a network image.
+/// Shows a spinner while loading. If a menu photo (`.../assets/images/x.jpg`)
+/// cannot be downloaded (offline), the bundled copy is shown instead; only
+/// then the placeholder.
 class ProductImage extends StatelessWidget {
   final String url;
   final BoxFit fit;
 
   const ProductImage({super.key, required this.url, this.fit = BoxFit.contain});
 
-  Widget _placeholder() {
+  /// Bundled copy of a menu photo, or null when the URL has none.
+  /// `https://host/.../assets/images/latte.jpg` -> `assets/images/latte.jpg`.
+  static String? bundledFallback(String url) {
+    if (url.startsWith('assets/')) return null;
+    final path = Uri.tryParse(url)?.path ?? '';
+    if (!path.contains('/assets/images/')) return null;
+    final name = path.substring(path.lastIndexOf('/') + 1);
+    return name.isEmpty ? null : 'assets/images/$name';
+  }
+
+  Widget _placeholder(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      color: Colors.grey.shade200,
+      color: scheme.surfaceContainerHighest,
       alignment: Alignment.center,
-      child: const Icon(Icons.image_not_supported_outlined, color: Colors.grey),
+      child: Icon(
+        Icons.image_not_supported_outlined,
+        color: scheme.onSurfaceVariant,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (url.isEmpty) return _placeholder();
+    if (url.isEmpty) return _placeholder(context);
     if (url.startsWith('assets/')) {
       return Image.asset(
         url,
         fit: fit,
-        errorBuilder: (context, error, stackTrace) => _placeholder(),
+        errorBuilder: (context, error, stackTrace) => _placeholder(context),
       );
     }
     return Image.network(
@@ -40,7 +55,15 @@ class ProductImage extends StatelessWidget {
           ),
         );
       },
-      errorBuilder: (context, error, stackTrace) => _placeholder(),
+      errorBuilder: (context, error, stackTrace) {
+        final bundled = bundledFallback(url);
+        if (bundled == null) return _placeholder(context);
+        return Image.asset(
+          bundled,
+          fit: fit,
+          errorBuilder: (context, error, stackTrace) => _placeholder(context),
+        );
+      },
     );
   }
 }

@@ -16,11 +16,13 @@ class ApiException implements Exception {
 }
 
 class ProductService {
-  /// LAB 10 endpoint. To load the coffee menu of this project instead, run
-  /// with `--dart-define=MENU_URL=<raw link to api/menu.json>`.
+  /// Menu endpoint: the coffee menu (api/menu.json) hosted on GitHub.
+  /// To use the FakeStore demo API instead, run with
+  /// `--dart-define=MENU_URL=https://fakestoreapi.com/products`.
   static const String endpoint = String.fromEnvironment(
     'MENU_URL',
-    defaultValue: 'https://fakestoreapi.com/products',
+    defaultValue:
+        'https://raw.githubusercontent.com/dessert-dev/dart_project/main/api/menu.json',
   );
 
   final http.Client _client;
@@ -55,7 +57,8 @@ class ProductService {
       }
       throw ApiException('Unexpected response (${response.statusCode})');
     } on TimeoutException {
-      throw ApiException('Request timed out after ${timeout.inSeconds} seconds');
+      throw ApiException(
+          'Request timed out after ${timeout.inSeconds} seconds');
     } on http.ClientException {
       // Thrown when there is no network (for example, Airplane mode).
       throw const ApiException('No internet connection');
