@@ -1,0 +1,442 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/drink.dart';
+import '../models/product.dart';
+import '../models/sort_mode.dart';
+import '../providers/cart_provider.dart';
+import '../services/product_service.dart';
+import '../widgets/catalog_grid_card.dart';
+import '../widgets/catalog_header.dart';
+import '../widgets/catalog_list_tile.dart';
+import '../widgets/empty_catalog.dart';
+import '../widgets/error_view.dart';
+import '../widgets/no_results.dart';
+import '../widgets/size_picker_sheet.dart';
+import '../widgets/swipe_delete_background.dart';
+import '../widgets/swipe_favorite_background.dart';
+import 'cart_screen.dart';
+import 'product_detail_screen.dart';
+
+/// The 3 production UI states of the cloud feed.
+enum LoadState { loading, success, error }
+
+/// LAB 10 + the Smart Catalog of coffee_house.
+///
+/// Data comes from the REST API (loading / feed / error + Retry), and the feed
+/// has every catalog feature of the app: list / grid, search, category chips,
+/// favorites, sorting, swipe delete + UNDO, swipe favorite, size sheet,
+/// quick add-to-cart toggle and the live cart badge.
+class ProductListScreen extends StatefulWidget {
+  /// Injectable so tests can pass a service with a fake HTTP client.
+  final ProductService? service;
+
+  const ProductListScreen({super.key, this.service});
+
+  @override
+  State<ProductListScreen> createState() => _ProductListScreenState();
+}
+
+class _ProductListScreenState extends State<ProductListScreen> {
+  late final ProductService _service;
+  final _searchController = TextEditingController();
+
+  LoadState _state = LoadState.loading;
+  String _error = '';
+
+  List<Product> _loaded = []; // the last server response
+  List<Product> _items = []; // what is on screen (after swipe-delete)
+  final Set<int> _favorites = {};
+
+  String _query = '';
+  String _category = 'All';
+  bool _onlyFavorites = false;
+  bool _isGrid = false;
+  SortMode _sort = SortMode.featured;
+
+  @override
+  void initState() {
+    super.initState();
+    _service = widget.service ?? ProductService();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    if (widget.service == null) _service.close();
+    super.dispose();
+  }
+
+  // ---------- network ----------
+
+  /// Loads the feed. [showSpinner] is false for pull-to-refresh, where the
+  /// RefreshIndicator already shows its own progress.
+  Future<void> _load({bool showSpinner = true}) async {
+    if (showSpinner) setState(() => _state = LoadState.loading);
+    try {
+      final products = await _service.fetchProducts();
+      if (!mounted) return;
+      setState(() {
+        _loaded = products;
+        _items = List.of(products);
+        if (!_categories.contains(_category)) _category = 'All';
+        _state = LoadState.success;
+      });
+      if (!showSpinner) _snack('Menu updated');
+    } on ApiException catch (e) {
+      _fail(e.message, silent: !showSpinner);
+    } catch (_) {
+      _fail('Something went wrong', silent: !showSpinner);
+    }
+  }
+
+  void _fail(String message, {required bool silent}) {
+    if (!mounted) return;
+    if (silent && _loaded.isNotEmpty) {
+      // Keep the old list on screen and just tell the user.
+      _snack(message);
+      return;
+    }
+    setState(() {
+      _error = message;
+      _state = LoadState.error;
+    });
+  }
+
+  // ---------- derived data ----------
+
+  /// Chips are built from the loaded data, so they fit any API.
+  List<String> get _categories => [
+    'All',
+    ...{for (final p in _loaded) p.category},
+  ];
+
+  List<Product> get _visible {
+    final q = _query.toLowerCase();
+    final result = _items.where((p) {
+      final matchesCategory = _category == 'All' || p.category == _category;
+      final matchesFavorite = !_onlyFavorites || _favorites.contains(p.id);
+      final matchesQuery =
+          q.isEmpty ||
+          p.title.toLowerCase().contains(q) ||
+          p.category.toLowerCase().contains(q);
+      return matchesCategory && matchesFavorite && matchesQuery;
+    }).toList();
+
+    switch (_sort) {
+      case SortMode.featured:
+        break;
+      case SortMode.priceLow:
+        result.sort((a, b) => a.price.compareTo(b.price));
+      case SortMode.priceHigh:
+        result.sort((a, b) => b.price.compareTo(a.price));
+      case SortMode.rating:
+        result.sort((a, b) => b.rating.compareTo(a.rating));
+      case SortMode.name:
+        result.sort((a, b) => a.title.compareTo(b.title));
+    }
+    return result;
+  }
+
+  // ---------- helpers ----------
+
+  void _snack(String message, {String? actionLabel, VoidCallback? onAction}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: actionLabel == null
+              ? null
+              : SnackBarAction(label: actionLabel, onPressed: onAction!),
+        ),
+      );
+  }
+
+  void _toggleFavorite(int id) {
+    setState(() {
+      if (!_favorites.remove(id)) _favorites.add(id);
+    });
+  }
+
+  /// "Add to Cart" toggle (same rules as the catalog): in the cart -> remove;
+  /// products with sizes -> S / M / L sheet first; others -> add right away.
+  Future<void> _toggleCart(Product product) async {
+    final cart = context.read<CartProvider>();
+    final drink = product.toDrink();
+
+    if (cart.contains(drink.id)) {
+      cart.toggle(drink);
+      _snack('${drink.name} removed from cart');
+      return;
+    }
+
+    var size = DrinkSize.small;
+    if (drink.hasSizes) {
+      final picked = await showSizePicker(context, drink);
+      if (picked == null || !mounted) return;
+      size = picked;
+    }
+
+    cart.add(drink, size, 1);
+    _snack(
+      drink.hasSizes
+          ? '${drink.name} (${size.label}) added to cart'
+          : '${drink.name} added to cart',
+      actionLabel: 'CART',
+      onAction: _openCart,
+    );
+  }
+
+  void _remove(Product item) {
+    final index = _items.indexWhere((p) => p.id == item.id);
+    if (index == -1) return;
+    setState(() => _items.removeAt(index));
+    _snack(
+      '${item.title} removed',
+      actionLabel: 'UNDO',
+      onAction: () => _restore(item, index),
+    );
+  }
+
+  void _restore(Product item, int index) {
+    if (_items.any((p) => p.id == item.id)) return;
+    setState(() {
+      final position = index > _items.length ? _items.length : index;
+      _items.insert(position, item);
+    });
+  }
+
+  void _reset() {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _searchController.clear();
+    setState(() {
+      _items = List.of(_loaded);
+      _query = '';
+      _category = 'All';
+      _onlyFavorites = false;
+    });
+  }
+
+  void _clearFilters() {
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _category = 'All';
+      _onlyFavorites = false;
+    });
+  }
+
+  // ---------- navigation ----------
+
+  void _openDetail(Product product) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ProductDetailScreen(
+          product: product,
+          isFavorite: () => _favorites.contains(product.id),
+          onToggleFavorite: () => _toggleFavorite(product.id),
+        ),
+      ),
+    );
+  }
+
+  void _openCart() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const CartScreen()),
+    );
+  }
+
+  // ---------- list / grid ----------
+
+  Widget _dismissible(Product item, Widget child, {BorderRadius? radius}) {
+    return Dismissible(
+      key: ValueKey(item.id), // stable unique key, NOT the list index
+      direction: DismissDirection.horizontal,
+      background: SwipeFavoriteBackground(
+        isFavorite: _favorites.contains(item.id),
+        borderRadius: radius,
+      ),
+      secondaryBackground: SwipeDeleteBackground(borderRadius: radius),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          _toggleFavorite(item.id);
+          return false; // spring back, nothing is removed
+        }
+        return true;
+      },
+      onDismissed: (_) => _remove(item),
+      child: child,
+    );
+  }
+
+  Widget _buildList(List<Product> items, CartProvider cart) {
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 88),
+      itemCount: items.length,
+      separatorBuilder: (context, index) =>
+          const Divider(height: 1, thickness: 1),
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final drink = item.toDrink();
+        return _dismissible(
+          item,
+          CatalogListTile(
+            drink: drink,
+            heroTag: 'product_image_${item.id}',
+            isFavorite: _favorites.contains(item.id),
+            onTap: () => _openDetail(item),
+            onFavorite: () => _toggleFavorite(item.id),
+            inCart: cart.contains(drink.id),
+            onToggleCart: () => _toggleCart(item),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildGrid(List<Product> items, CartProvider cart) {
+    return GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.72,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final drink = item.toDrink();
+        return _dismissible(
+          item,
+          CatalogGridCard(
+            drink: drink,
+            heroTag: 'product_image_${item.id}',
+            isFavorite: _favorites.contains(item.id),
+            onTap: () => _openDetail(item),
+            onFavorite: () => _toggleFavorite(item.id),
+            inCart: cart.contains(drink.id),
+            onToggleCart: () => _toggleCart(item),
+          ),
+          radius: BorderRadius.circular(16),
+        );
+      },
+    );
+  }
+
+  /// State 2 of 3: the feed with every catalog feature.
+  Widget _buildSuccess(CartProvider cart) {
+    final visible = _visible;
+    if (_items.isEmpty) return EmptyCatalog(onReset: _reset);
+
+    return Column(
+      children: [
+        CatalogHeader(
+          controller: _searchController,
+          query: _query,
+          category: _category,
+          onlyFavorites: _onlyFavorites,
+          categories: _categories,
+          shown: visible.length,
+          total: _items.length,
+          hint: 'Search the cloud menu',
+          onQueryChanged: (v) => setState(() => _query = v.trim()),
+          onClearQuery: () {
+            _searchController.clear();
+            setState(() => _query = '');
+          },
+          onCategory: (c) => setState(() => _category = c),
+          onFavorites: (v) => setState(() => _onlyFavorites = v),
+        ),
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: RefreshIndicator(
+              key: ValueKey(_isGrid),
+              onRefresh: () => _load(showSpinner: false),
+              child: visible.isEmpty
+                  ? NoResults(onClear: _clearFilters)
+                  : (_isGrid
+                        ? _buildGrid(visible, cart)
+                        : _buildList(visible, cart)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = context.watch<CartProvider>();
+    final count = cart.totalCount;
+    final showTools = _state == LoadState.success;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'Cloud Menu',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        actions: [
+          if (showTools) ...[
+            PopupMenuButton<SortMode>(
+              tooltip: 'Sort',
+              icon: const Icon(Icons.sort),
+              initialValue: _sort,
+              onSelected: (mode) => setState(() => _sort = mode),
+              itemBuilder: (context) => [
+                for (final mode in SortMode.values)
+                  PopupMenuItem<SortMode>(
+                    value: mode,
+                    child: Row(
+                      children: [
+                        Icon(mode.icon, size: 20),
+                        const SizedBox(width: 12),
+                        Flexible(child: Text(mode.label)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            IconButton(
+              tooltip: _isGrid ? 'Show list' : 'Show grid',
+              onPressed: () => setState(() => _isGrid = !_isGrid),
+              icon: Icon(_isGrid ? Icons.view_list : Icons.grid_view),
+            ),
+          ],
+          IconButton(
+            tooltip: 'Cart',
+            onPressed: _openCart,
+            icon: Badge(
+              isLabelVisible: count > 0,
+              label: Text('$count'),
+              child: const Icon(Icons.shopping_cart_outlined),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: switch (_state) {
+              LoadState.loading => const Center(
+                child: CircularProgressIndicator(),
+              ),
+              LoadState.error => ErrorView(message: _error, onRetry: _load),
+              LoadState.success => _buildSuccess(cart),
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
