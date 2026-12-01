@@ -1,0 +1,23 @@
+name: coffee_house
+description: Bean & Brew - coffee ordering app built as a Smart Catalog (LW8), global cart (LW9), cloud menu over HTTP (LAB 10).
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  provider: ^6.1.5
+  http: ^1.2.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
