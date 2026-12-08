@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:coffee_house/main.dart';
 import 'package:coffee_house/models/drink.dart';
@@ -98,7 +99,9 @@ Future<void> _addLatte(WidgetTester tester) async {
 void main() {
   group('one cloud menu', () {
     testWidgets('the app opens the menu screen, no cloud icon', (tester) async {
-      await tester.pumpWidget(const CoffeeApp());
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(CoffeeApp(prefs: prefs));
       expect(find.byType(ProductListScreen), findsOneWidget);
       expect(find.text('Bean & Brew'), findsOneWidget);
       expect(find.byTooltip('Cloud menu'), findsNothing);
