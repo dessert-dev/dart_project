@@ -29,7 +29,9 @@ class MiniIconButton extends StatelessWidget {
           child: SizedBox(
             width: 34,
             height: 34,
-            child: Icon(icon, size: 18, color: color),
+            // The circle is always light (it sits on a photo), so the default
+            // icon color is dark, also in dark mode.
+            child: Icon(icon, size: 18, color: color ?? Colors.black87),
           ),
         ),
       ),

@@ -1,8 +1,11 @@
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/drink.dart';
+import '../services/local_storage.dart';
 
 /// A cart line that was removed, with the index it had (for UNDO).
 class RemovedLine {
@@ -20,6 +23,39 @@ class RemovedLine {
 /// That is why both screens are always in sync.
 class CartProvider extends ChangeNotifier {
   final List<CartItem> _items = [];
+  final SharedPreferences? _prefs;
+
+  /// With [prefs] the cart is loaded on creation and saved after every
+  /// change (LAB 11). Without it the cart lives in memory only.
+  CartProvider({SharedPreferences? prefs}) : _prefs = prefs {
+    _load();
+  }
+
+  void _load() {
+    final raw = _prefs?.getString(LocalStorage.cartItems);
+    if (raw == null) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        _items.addAll(
+          decoded.whereType<Map<String, dynamic>>().map(CartItem.fromJson),
+        );
+      }
+    } catch (_) {
+      _items.clear(); // corrupt data: start with an empty cart
+    }
+  }
+
+  // Every change of the cart calls notifyListeners, so saving here covers
+  // add / remove / quantity / clear / UNDO in one place.
+  @override
+  void notifyListeners() {
+    _prefs?.setString(
+      LocalStorage.cartItems,
+      jsonEncode(_items.map((i) => i.toJson()).toList()),
+    );
+    super.notifyListeners();
+  }
 
   /// Read-only view: widgets cannot change the cart without notifying.
   UnmodifiableListView<CartItem> get items => UnmodifiableListView(_items);

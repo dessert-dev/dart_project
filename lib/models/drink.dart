@@ -55,6 +55,41 @@ class Drink {
     this.image,
   });
 
+  /// For saving the cart to disk. Icon and color are not stored:
+  /// [Drink.fromJson] uses the defaults of the menu.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'category': category,
+        'description': description,
+        'price': price,
+        'rating': rating,
+        'calories': calories,
+        'tags': tags,
+        'hasSizes': hasSizes,
+        'badge': badge,
+        'image': image,
+      };
+
+  factory Drink.fromJson(Map<String, dynamic> json) => Drink(
+        id: json['id']?.toString() ?? '',
+        name: json['name']?.toString() ?? '',
+        category: json['category']?.toString() ?? '',
+        description: json['description']?.toString() ?? '',
+        price: (json['price'] as num?)?.round() ?? 0,
+        rating: (json['rating'] as num?)?.toDouble() ?? 0,
+        calories: (json['calories'] as num?)?.round() ?? 0,
+        icon: Icons.local_cafe,
+        color: const Color(0xFF6D4C41),
+        tags: [
+          if (json['tags'] is List)
+            for (final t in json['tags'] as List) t.toString(),
+        ],
+        hasSizes: json['hasSizes'] != false,
+        badge: json['badge'] as String?,
+        image: json['image'] as String?,
+      );
+
   /// Price for the chosen size (desserts have a single size).
   int priceFor(DrinkSize size) => hasSizes ? price + size.extraPrice : price;
 }
@@ -69,6 +104,21 @@ class CartItem {
 
   int get unitPrice => drink.priceFor(size);
   int get total => unitPrice * quantity;
+
+  Map<String, dynamic> toJson() => {
+        'drink': drink.toJson(),
+        'size': size.name,
+        'quantity': quantity,
+      };
+
+  factory CartItem.fromJson(Map<String, dynamic> json) => CartItem(
+        drink: Drink.fromJson(json['drink'] as Map<String, dynamic>),
+        size: DrinkSize.values.firstWhere(
+          (s) => s.name == json['size'],
+          orElse: () => DrinkSize.small,
+        ),
+        quantity: ((json['quantity'] as num?)?.toInt() ?? 1).clamp(1, 999),
+      );
 }
 
 /// 12500 -> "12 500 ₸"

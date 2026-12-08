@@ -33,6 +33,7 @@ class ProductService {
     this.timeout = const Duration(seconds: 10),
   }) : _client = client ?? http.Client();
 
+  // The menu is never cached on disk (LAB 11): offline must show the error + Retry.
   Future<List<Product>> fetchProducts() async {
     try {
       final response = await _client.get(Uri.parse(endpoint)).timeout(timeout);
