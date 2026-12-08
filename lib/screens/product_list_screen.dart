@@ -19,6 +19,7 @@ import '../widgets/size_picker_sheet.dart';
 import '../widgets/swipe_delete_background.dart';
 import '../widgets/swipe_favorite_background.dart';
 import 'cart_screen.dart';
+import 'profile_screen.dart';
 import 'product_detail_screen.dart';
 
 /// The 3 production UI states of the cloud feed.
@@ -76,6 +77,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   /// Loads the feed. [showSpinner] is false for pull-to-refresh, where the
   /// RefreshIndicator already shows its own progress.
+  // NOTE (LAB 10 / 11): the menu is deliberately NOT cached on disk, so
+  // airplane mode still shows the error screen with Retry.
   Future<void> _load({bool showSpinner = true}) async {
     if (showSpinner) setState(() => _state = LoadState.loading);
     try {
@@ -261,6 +264,13 @@ class _ProductListScreenState extends State<ProductListScreen> {
     );
   }
 
+  void _openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
+    );
+  }
+
   void _openCart() {
     Navigator.push(
       context,
@@ -441,6 +451,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
               icon: Icon(_isGrid ? Icons.view_list : Icons.grid_view),
             ),
           ],
+          IconButton(
+            tooltip: 'Profile & Notes',
+            onPressed: _openProfile,
+            icon: const Icon(Icons.person_outline),
+          ),
           IconButton(
             tooltip: 'Cart',
             onPressed: _openCart,
