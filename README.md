@@ -13,9 +13,10 @@ The home screen is the menu; details and the cart use the same gestures and stat
   (built from the loaded data), **Favorites** filter, **sorting**.
 - **Pull-to-refresh** re-downloads the menu ("Menu updated"); if the network fails,
   the list stays and a SnackBar explains.
-- **Swipe left = hide** the item from your menu (`Dismissible`, `ValueKey(id)`, red background,
-  `Icons.delete`) with **UNDO** at the original index. **Swipe right = favorite** (item stays).
-  If everything is hidden: "Your menu is empty" + **Show all items**.
+- The café menu cannot be deleted by a customer: in the full menu **swipe right = favorite**
+  (item springs back); swipe left does nothing. In the **Favorites** view **swipe left = remove
+  from favorites** (`Dismissible`, `ValueKey(id)`, red background, `Icons.delete`) with **UNDO**;
+  the filled heart does the same. No favorites: "No favorites yet" + **Browse menu**.
 - Quick **add-to-cart toggle** on every row / card (S / M / L sheet for drinks). Tapping it
   again removes ALL sizes of that product and offers **UNDO**. Live badge on the cart icon.
 - If a photo cannot be downloaded (offline), the bundled copy from `assets/images/` is shown.
@@ -68,7 +69,7 @@ lib/
               profile_screen.dart (LAB 11: name, dark mode, notes)
   widgets/    catalog_list_tile, catalog_grid_card, catalog_header, size_picker_sheet,
               drink_banner, product_image, image_carousel, share_sheet, error_view,
-              empty_catalog, no_results, mini_icon_button, swipe_*_background
+              empty_favorites, no_results, mini_icon_button, swipe_*_background
 api/menu.json   the menu served to the app
 assets/images/  18 pictures (640x640 jpg)
 test/           menu_test, cart_provider_test, favorites_provider_test,

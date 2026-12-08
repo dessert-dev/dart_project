@@ -12,7 +12,7 @@ import '../services/product_service.dart';
 import '../widgets/catalog_grid_card.dart';
 import '../widgets/catalog_header.dart';
 import '../widgets/catalog_list_tile.dart';
-import '../widgets/empty_catalog.dart';
+import '../widgets/empty_favorites.dart';
 import '../widgets/error_view.dart';
 import '../widgets/no_results.dart';
 import '../widgets/size_picker_sheet.dart';
@@ -29,7 +29,7 @@ enum LoadState { loading, success, error }
 ///
 /// Data comes from the REST API (loading / feed / error + Retry), and the feed
 /// has every catalog feature: list / grid, debounced search, category chips,
-/// favorites, sorting, swipe to hide + UNDO, swipe favorite, size sheet,
+/// favorites, sorting, swipe right = favorite, swipe left (Favorites view only) = remove + UNDO, size sheet,
 /// quick add-to-cart toggle and the live cart badge.
 class ProductListScreen extends StatefulWidget {
   /// Injectable so tests can pass a service with a fake HTTP client.
@@ -49,8 +49,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
   LoadState _state = LoadState.loading;
   String _error = '';
 
-  List<Product> _loaded = []; // the last server response
-  List<Product> _items = []; // what is on screen (after swipe-hide)
+  List<Product> _products = []; // the last server response (same for all)
 
   String _query = '';
   String _category = 'All';
@@ -85,8 +84,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       final products = await _service.fetchProducts();
       if (!mounted) return;
       setState(() {
-        _loaded = products;
-        _items = List.of(products);
+        _products = products;
         if (!_categories.contains(_category)) _category = 'All';
         _state = LoadState.success;
       });
@@ -100,7 +98,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   void _fail(String message, {required bool silent}) {
     if (!mounted) return;
-    if (silent && _loaded.isNotEmpty) {
+    if (silent && _products.isNotEmpty) {
       // Keep the old list on screen and just tell the user.
       _snack(message);
       return;
@@ -116,12 +114,12 @@ class _ProductListScreenState extends State<ProductListScreen> {
   /// Chips are built from the loaded data, so they fit any API.
   List<String> get _categories => [
         'All',
-        ...{for (final p in _loaded) p.category},
+        ...{for (final p in _products) p.category},
       ];
 
   List<Product> _visibleFor(FavoritesProvider favorites) {
     final q = _query.toLowerCase();
-    final result = _items.where((p) {
+    final result = _products.where((p) {
       final matchesCategory = _category == 'All' || p.category == _category;
       final matchesFavorite = !_onlyFavorites || favorites.isFavorite(p.id);
       final matchesQuery = q.isEmpty ||
@@ -193,23 +191,16 @@ class _ProductListScreenState extends State<ProductListScreen> {
     );
   }
 
-  void _remove(Product item) {
-    final index = _items.indexWhere((p) => p.id == item.id);
-    if (index == -1) return;
-    setState(() => _items.removeAt(index));
+  /// Favorites view only: removes the product from favorites, with UNDO.
+  void _removeFavorite(Product item, FavoritesProvider favorites) {
+    if (favorites.isFavorite(item.id)) favorites.toggle(item.id);
     _snack(
-      '${item.title} hidden from your menu',
+      '${item.title} removed from favorites',
       actionLabel: 'UNDO',
-      onAction: () => _restore(item, index),
+      onAction: () {
+        if (!favorites.isFavorite(item.id)) favorites.toggle(item.id);
+      },
     );
-  }
-
-  void _restore(Product item, int index) {
-    if (_items.any((p) => p.id == item.id)) return;
-    setState(() {
-      final position = index > _items.length ? _items.length : index;
-      _items.insert(position, item);
-    });
   }
 
   /// Filters 300 ms after the user stops typing; clearing is immediate.
@@ -229,18 +220,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
     _debounce?.cancel();
     _searchController.clear();
     setState(() => _query = '');
-  }
-
-  void _reset() {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    _debounce?.cancel();
-    _searchController.clear();
-    setState(() {
-      _items = List.of(_loaded);
-      _query = '';
-      _category = 'All';
-      _onlyFavorites = false;
-    });
   }
 
   void _clearFilters() {
@@ -280,31 +259,41 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   // ---------- list / grid ----------
 
+  /// All menu: swipe right toggles the favorite (the item springs back).
+  /// Favorites view: swipe left removes it from favorites (with UNDO).
   Widget _dismissible(
     Product item,
     Widget child,
     FavoritesProvider favorites, {
     BorderRadius? radius,
   }) {
+    if (_onlyFavorites) {
+      return Dismissible(
+        key: ValueKey(item.id), // stable unique key, NOT the list index
+        direction: DismissDirection.endToStart,
+        background: SwipeDeleteBackground(borderRadius: radius),
+        onDismissed: (_) => _removeFavorite(item, favorites),
+        child: child,
+      );
+    }
     return Dismissible(
-      key: ValueKey(item.id), // stable unique key, NOT the list index
-      direction: DismissDirection.horizontal,
+      key: ValueKey(item.id),
+      direction: DismissDirection.startToEnd,
       background: SwipeFavoriteBackground(
         isFavorite: favorites.isFavorite(item.id),
         borderRadius: radius,
       ),
-      secondaryBackground: SwipeDeleteBackground(borderRadius: radius),
       confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          favorites.toggle(item.id);
-          return false; // spring back, nothing is removed
-        }
-        return true;
+        favorites.toggle(item.id);
+        return false; // spring back, nothing is removed
       },
-      onDismissed: (_) => _remove(item),
       child: child,
     );
   }
+
+  void _onHeart(Product item, FavoritesProvider favorites) => _onlyFavorites
+      ? _removeFavorite(item, favorites)
+      : favorites.toggle(item.id);
 
   Widget _buildList(
     List<Product> items,
@@ -327,7 +316,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
             heroTag: 'product_image_${item.id}',
             isFavorite: favorites.isFavorite(item.id),
             onTap: () => _openDetail(item),
-            onFavorite: () => favorites.toggle(item.id),
+            onFavorite: () => _onHeart(item, favorites),
             inCart: cart.contains(drink.id),
             onToggleCart: () => _toggleCart(item),
           ),
@@ -362,7 +351,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
             heroTag: 'product_image_${item.id}',
             isFavorite: favorites.isFavorite(item.id),
             onTap: () => _openDetail(item),
-            onFavorite: () => favorites.toggle(item.id),
+            onFavorite: () => _onHeart(item, favorites),
             inCart: cart.contains(drink.id),
             onToggleCart: () => _toggleCart(item),
           ),
@@ -376,7 +365,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
   /// State 2 of 3: the feed with every catalog feature.
   Widget _buildSuccess(CartProvider cart, FavoritesProvider favorites) {
     final visible = _visibleFor(favorites);
-    if (_items.isEmpty) return EmptyCatalog(onReset: _reset);
 
     return Column(
       children: [
@@ -386,7 +374,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
           onlyFavorites: _onlyFavorites,
           categories: _categories,
           shown: visible.length,
-          total: _items.length,
+          total: _products.length,
           hint: 'Search the menu',
           onQueryChanged: _onQueryChanged,
           onClearQuery: _clearQuery,
@@ -399,11 +387,15 @@ class _ProductListScreenState extends State<ProductListScreen> {
             child: RefreshIndicator(
               key: ValueKey(_isGrid),
               onRefresh: () => _load(showSpinner: false),
-              child: visible.isEmpty
-                  ? NoResults(onClear: _clearFilters)
-                  : (_isGrid
-                      ? _buildGrid(visible, cart, favorites)
-                      : _buildList(visible, cart, favorites)),
+              child: _onlyFavorites && favorites.ids.isEmpty
+                  ? EmptyFavorites(
+                      onBrowse: () => setState(() => _onlyFavorites = false),
+                    )
+                  : visible.isEmpty
+                      ? NoResults(onClear: _clearFilters)
+                      : (_isGrid
+                          ? _buildGrid(visible, cart, favorites)
+                          : _buildList(visible, cart, favorites)),
             ),
           ),
         ),

@@ -1,39 +1,40 @@
 import 'package:flutter/material.dart';
 
-/// Placeholder shown when every item of the menu has been hidden.
-class EmptyCatalog extends StatelessWidget {
-  final VoidCallback onReset;
+/// Placeholder shown in the Favorites view when nothing is saved yet.
+class EmptyFavorites extends StatelessWidget {
+  final VoidCallback onBrowse;
 
-  const EmptyCatalog({super.key, required this.onReset});
+  const EmptyFavorites({super.key, required this.onBrowse});
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.inventory_2_outlined,
+              Icons.favorite_border,
               size: 72,
               color: Theme.of(context).colorScheme.outline,
             ),
             const SizedBox(height: 16),
             const Text(
-              'Your menu is empty',
+              'No favorites yet',
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
             const Text(
-              'You hid every item. Show them again to continue.',
+              'Tap ♡ or swipe right on a drink to save it',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: onReset,
-              icon: const Icon(Icons.restore),
-              label: const Text('Show all items'),
+              onPressed: onBrowse,
+              icon: const Icon(Icons.local_cafe_outlined),
+              label: const Text('Browse menu'),
             ),
           ],
         ),

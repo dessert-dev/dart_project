@@ -268,43 +268,13 @@ void main() {
       expect(first.dy < latte.dy, isTrue); // 110 < 1600
     });
 
-    testWidgets('swipe left hides an item; UNDO restores it at its index', (
-      tester,
-    ) async {
+    testWidgets('All view: swipe left does NOT remove an item', (tester) async {
       await _openMenu(tester);
 
       await tester.drag(find.text('Test Cheesecake'), const Offset(-600, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Test Cheesecake'), findsNothing);
-      expect(
-        find.text('Test Cheesecake hidden from your menu'),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.text('UNDO'));
-      await tester.pumpAndSettle();
-
-      final y = [
-        for (final t in ['Test Latte', 'Test Cheesecake', _longTitle])
-          tester.getTopLeft(find.text(t)).dy,
-      ];
-      expect(y[0] < y[1] && y[1] < y[2], isTrue); // original order
-    });
-
-    testWidgets('empty state appears and "Show all items" restores the menu', (
-      tester,
-    ) async {
-      await _openMenu(tester);
-
-      for (final title in ['Test Latte', 'Test Cheesecake', _longTitle]) {
-        await tester.drag(find.text(title), const Offset(-600, 0));
-        await tester.pumpAndSettle();
-      }
-      expect(find.text('Your menu is empty'), findsOneWidget);
-
-      await tester.tap(find.text('Show all items'));
-      await tester.pumpAndSettle();
-      expect(find.text('Test Latte'), findsOneWidget);
+      expect(find.text('Test Cheesecake'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
       expect(find.text('3 of 3 items'), findsOneWidget);
     });
 
@@ -322,6 +292,71 @@ void main() {
       await tester.pump();
       expect(find.text('Test Latte'), findsOneWidget);
       expect(find.text('Test Cheesecake'), findsNothing);
+    });
+
+    testWidgets('Favorites view: swipe left removes; UNDO restores in place', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      for (final title in ['Test Latte', 'Test Cheesecake', _longTitle]) {
+        await tester.drag(find.text(title), const Offset(600, 0));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Favorites'));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.text('Test Cheesecake'), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Test Cheesecake'), findsNothing);
+      expect(
+        find.text('Test Cheesecake removed from favorites'),
+        findsOneWidget,
+      );
+      expect(find.text('Test Latte'), findsOneWidget);
+
+      await tester.tap(find.text('UNDO'));
+      await tester.pumpAndSettle();
+      final y = [
+        for (final t in ['Test Latte', 'Test Cheesecake', _longTitle])
+          tester.getTopLeft(find.text(t)).dy,
+      ];
+      expect(y[0] < y[1] && y[1] < y[2], isTrue); // same position
+    });
+
+    testWidgets('empty favorites state; "Browse menu" shows the full menu', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+
+      await tester.tap(find.text('Favorites'));
+      await tester.pumpAndSettle();
+      expect(find.text('No favorites yet'), findsOneWidget);
+      expect(find.text('Test Latte'), findsNothing);
+
+      await tester.tap(find.text('Browse menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('No favorites yet'), findsNothing);
+      expect(find.text('Test Latte'), findsOneWidget);
+      expect(find.text('3 of 3 items'), findsOneWidget);
+    });
+
+    testWidgets('Favorites view: heart tap removes with UNDO', (tester) async {
+      await _openMenu(tester);
+      await tester.tap(find.byTooltip('Add to favorites').first);
+      await tester.pump();
+      await tester.tap(find.text('Favorites'));
+      await tester.pumpAndSettle();
+      expect(find.text('Test Latte'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Remove from favorites'));
+      await tester.pumpAndSettle();
+      expect(find.text('No favorites yet'), findsOneWidget);
+      expect(find.text('Test Latte removed from favorites'), findsOneWidget);
+
+      await tester.tap(find.text('UNDO'));
+      await tester.pumpAndSettle();
+      expect(find.text('Test Latte'), findsOneWidget);
+      expect(find.text('No favorites yet'), findsNothing);
     });
   });
 
@@ -509,7 +544,9 @@ void main() {
 
   for (final size in const [Size(320, 568), Size(390, 844), Size(1024, 768)]) {
     for (final scale in const [1.0, 1.5]) {
-      testWidgets('no overflow at $size, text x$scale (list, grid, detail)', (
+      testWidgets(
+          'no overflow at $size, text x$scale (list, grid, empty favorites, detail)',
+          (
         tester,
       ) async {
         tester.view.physicalSize = size;
@@ -526,6 +563,15 @@ void main() {
         expect(tester.takeException(), isNull);
 
         await tester.tap(find.byTooltip('Show list'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Favorites'));
+        await tester.pumpAndSettle();
+        expect(find.text('No favorites yet'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.ensureVisible(find.text('Browse menu'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Browse menu'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Test Latte'));
         await tester.pumpAndSettle();
