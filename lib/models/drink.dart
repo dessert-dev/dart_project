@@ -1,3 +1,4 @@
+import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 
 /// Cup sizes. Each size adds a fixed amount to the base price.
@@ -24,7 +25,7 @@ extension DrinkSizeInfo on DrinkSize {
 }
 
 /// One item of the menu (a drink or a dessert).
-class Drink {
+class Drink extends Equatable {
   final String id;
   final String name;
   final String category;
@@ -54,6 +55,10 @@ class Drink {
     this.badge,
     this.image,
   });
+
+  /// Two drinks are the same menu item when their ids match.
+  @override
+  List<Object?> get props => [id];
 
   /// For saving the cart to disk. Icon and color are not stored:
   /// [Drink.fromJson] uses the defaults of the menu.
@@ -95,12 +100,21 @@ class Drink {
 }
 
 /// A line in the cart: one drink in one size with a quantity.
-class CartItem {
+///
+/// Immutable (LAB 12): a change creates a new object with [copyWith], so
+/// the CartBloc can compare states with Equatable.
+class CartItem extends Equatable {
   final Drink drink;
   final DrinkSize size;
-  int quantity;
+  final int quantity;
 
-  CartItem({required this.drink, required this.size, this.quantity = 1});
+  const CartItem({required this.drink, required this.size, this.quantity = 1});
+
+  CartItem copyWith({int? quantity}) =>
+      CartItem(drink: drink, size: size, quantity: quantity ?? this.quantity);
+
+  @override
+  List<Object?> get props => [drink, size, quantity];
 
   int get unitPrice => drink.priceFor(size);
   int get total => unitPrice * quantity;

@@ -3,12 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:coffee_house/main.dart';
+import 'package:coffee_house/screens/login_screen.dart';
 import 'package:coffee_house/screens/product_list_screen.dart';
 
-Future<SharedPreferences> _prefs([Map<String, Object> values = const {}]) {
-  SharedPreferences.setMockInitialValues(values);
-  return SharedPreferences.getInstance();
-}
+import 'test_helpers.dart';
+
+/// A logged-in user (saved session) unless [values] say otherwise.
+Future<SharedPreferences> _prefs([Map<String, Object> values = const {}]) =>
+    mockPrefs({...loggedIn, ...values});
 
 /// The whole app with the Profile screen opened through the AppBar icon.
 Future<void> _openProfile(
@@ -118,6 +120,22 @@ void main() {
       lessThan(tester.getTopLeft(find.text('first')).dy),
     );
     expect(prefs.getString('notes_list'), contains('second'));
+  });
+
+  testWidgets('account section shows the e-mail; Log out returns to login',
+      (tester) async {
+    final prefs = await _prefs();
+    await tester.pumpWidget(CoffeeApp(prefs: prefs));
+    // Flutter's test binding gives a mobile-sized view: open the profile.
+    await tester.tap(find.byTooltip('Profile & Notes'));
+    await tester.pumpAndSettle();
+    expect(find.text('student@narxoz.kz'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('logoutButton')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(ProductListScreen), findsNothing);
+    expect(prefs.containsKey('auth_email'), isFalse);
   });
 
   testWidgets('empty note is ignored', (tester) async {

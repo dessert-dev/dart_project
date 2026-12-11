@@ -2,24 +2,29 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:coffee_house/main.dart';
 import 'package:coffee_house/models/drink.dart';
-import 'package:coffee_house/providers/cart_provider.dart';
+import 'package:coffee_house/blocs/cart/cart_bloc.dart';
+import 'package:coffee_house/blocs/cart/cart_event.dart';
+import 'package:coffee_house/blocs/cart/cart_state.dart';
+import 'package:coffee_house/models/product.dart';
 import 'package:coffee_house/providers/favorites_provider.dart';
 import 'package:coffee_house/screens/product_list_screen.dart';
 import 'package:coffee_house/services/product_service.dart';
+
+import 'test_helpers.dart';
 
 const _longTitle =
     'Very Long Caramel Macchiato With Vanilla Milk And A Golden Caramel Lattice';
 
 /// A small fixture in the shape of api/menu.json.
-final _body = jsonEncode([
+final _fixture = [
   {
     'id': 1,
     'title': 'Test Latte',
@@ -51,7 +56,12 @@ final _body = jsonEncode([
     'image': 'https://example.com/c.png',
     'rating': {'rate': 3, 'count': 400},
   },
-]);
+];
+final _body = jsonEncode(_fixture);
+
+/// Test Latte as a Product (the first row of the menu).
+Product get _latteProduct =>
+    Product.fromJson(_fixture.first as Map<String, dynamic>);
 
 ProductService _okService({void Function()? onCall}) => ProductService(
       client: MockClient((request) async {
@@ -61,25 +71,27 @@ ProductService _okService({void Function()? onCall}) => ProductService(
     );
 
 Widget _app(ProductService service, {double textScale = 1.0}) {
-  return MultiProvider(
-    providers: [
-      ChangeNotifierProvider(create: (_) => CartProvider()),
-      ChangeNotifierProvider(create: (_) => FavoritesProvider()),
-    ],
-    child: MaterialApp(
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
+  return MultiBlocProvider(
+    providers: [BlocProvider(create: (_) => CartBloc())],
+    child: MultiProvider(
+      providers: [ChangeNotifierProvider(create: (_) => FavoritesProvider())],
+      child: MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: ProductListScreen(service: service),
       ),
-      home: ProductListScreen(service: service),
     ),
   );
 }
 
-CartProvider _cart(WidgetTester tester) =>
-    tester.element(find.byType(Scaffold).first).read<CartProvider>();
+CartBloc _bloc(WidgetTester tester) =>
+    tester.element(find.byType(Scaffold).first).read<CartBloc>();
+
+CartState _cart(WidgetTester tester) => _bloc(tester).state;
 
 Future<void> _openMenu(WidgetTester tester) async {
   await tester.pumpWidget(_app(_okService()));
@@ -98,9 +110,10 @@ Future<void> _addLatte(WidgetTester tester) async {
 
 void main() {
   group('one cloud menu', () {
-    testWidgets('the app opens the menu screen, no cloud icon', (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
+    testWidgets('logged-in app opens the menu screen, no cloud icon', (
+      tester,
+    ) async {
+      final prefs = await mockPrefs(loggedIn);
       await tester.pumpWidget(CoffeeApp(prefs: prefs));
       expect(find.byType(ProductListScreen), findsOneWidget);
       expect(find.text('Bean & Brew'), findsOneWidget);
@@ -367,14 +380,14 @@ void main() {
       await _openMenu(tester);
 
       await _addLatte(tester);
-      expect(_cart(tester).totalCount, 1);
+      expect(_cart(tester).count, 1);
       expect(_cart(tester).items.first.size.label, 'L');
       expect(_cart(tester).items.first.drink.id, 'product_1');
 
       // Cheesecake has no sizes: added immediately.
       await tester.tap(find.byTooltip('Add to cart').first);
       await tester.pumpAndSettle();
-      expect(_cart(tester).totalCount, 2);
+      expect(_cart(tester).count, 2);
       expect(
         find.descendant(of: find.byType(Badge), matching: find.text('2')),
         findsOneWidget,
@@ -415,14 +428,15 @@ void main() {
     ) async {
       await _openMenu(tester);
       await _addLatte(tester); // Latte L
-      final latte = _cart(tester).items.first.drink;
-      _cart(tester).add(latte, DrinkSize.small, 2); // Latte S x2
+      _bloc(tester).add(
+        AddProductEvent(_latteProduct, quantity: 2),
+      ); // Latte S x2
       await tester.pump();
-      expect(_cart(tester).totalCount, 3);
+      expect(_cart(tester).count, 3);
 
       await tester.tap(find.byTooltip('Remove from cart'));
       await tester.pumpAndSettle();
-      expect(_cart(tester).isEmpty, isTrue);
+      expect(_cart(tester).items.isEmpty, isTrue);
       expect(find.text('Test Latte removed from cart'), findsOneWidget);
 
       await tester.tap(find.text('UNDO'));
@@ -430,7 +444,7 @@ void main() {
       expect(_cart(tester).items.length, 2);
       expect(_cart(tester).items[0].size, DrinkSize.large);
       expect(_cart(tester).items[1].size, DrinkSize.small);
-      expect(_cart(tester).totalCount, 3);
+      expect(_cart(tester).count, 3);
     });
 
     testWidgets('checkout shows the summary and clears the cart', (
@@ -448,7 +462,7 @@ void main() {
       await tester.tap(find.text('Place order'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Order placed'), findsOneWidget);
-      expect(_cart(tester).isEmpty, isTrue);
+      expect(_cart(tester).items.isEmpty, isTrue);
     });
 
     testWidgets('Clear All empties the cart and UNDO brings it back', (
@@ -526,7 +540,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('addToCart')));
       await tester.pump();
-      expect(_cart(tester).totalCount, 2);
+      expect(_cart(tester).count, 2);
       expect(_cart(tester).totalPrice, 3800); // (1600 + 300) x 2
 
       // The SnackBar "CART" action opens the cart screen.

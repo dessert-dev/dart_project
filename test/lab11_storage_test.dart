@@ -1,12 +1,13 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:coffee_house/models/drink.dart';
 import 'package:coffee_house/models/note_item.dart';
-import 'package:coffee_house/providers/cart_provider.dart';
+import 'package:coffee_house/blocs/cart/cart_bloc.dart';
+import 'package:coffee_house/blocs/cart/cart_event.dart';
+import 'package:coffee_house/models/product.dart';
 import 'package:coffee_house/providers/favorites_provider.dart';
 import 'package:coffee_house/providers/notes_provider.dart';
 import 'package:coffee_house/providers/settings_provider.dart';
@@ -107,27 +108,32 @@ void main() {
   });
 
   group('Cart and favorites persistence', () {
-    const drink = Drink(
-      id: 'product_1',
-      name: 'Latte',
-      category: 'Coffee',
-      description: 'Milk',
+    const product = Product(
+      id: 1,
+      title: 'Latte',
       price: 1600,
+      description: 'Milk',
+      category: 'Coffee',
+      imageUrl: 'https://example.com/latte.jpg',
       rating: 4.8,
+      reviewCount: 10,
       calories: 190,
-      icon: Icons.local_cafe,
-      color: Color(0xFF6D4C41),
       tags: ['Hot'],
+      hasSizes: true,
       badge: 'Bestseller',
-      image: 'https://example.com/latte.jpg',
     );
 
-    test('cart is restored by a new provider', () async {
-      final prefs = await _prefs();
-      final cart = CartProvider(prefs: prefs);
-      cart.add(drink, DrinkSize.large, 2);
+    // Events are handled asynchronously: let the bloc finish its queue.
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
 
-      final reborn = CartProvider(prefs: prefs);
+    test('cart is restored by a new bloc', () async {
+      final prefs = await _prefs();
+      final cart = CartBloc(prefs: prefs);
+      cart.add(
+          const AddProductEvent(product, size: DrinkSize.large, quantity: 2));
+      await settle();
+
+      final reborn = CartBloc(prefs: prefs).state;
       expect(reborn.items, hasLength(1));
       final line = reborn.items.first;
       expect(line.drink.id, 'product_1');
@@ -137,13 +143,14 @@ void main() {
       expect(line.quantity, 2);
       expect(reborn.totalPrice, 2 * 2200);
 
-      cart.clear();
-      expect(CartProvider(prefs: prefs).isEmpty, isTrue);
+      cart.add(const ClearCartEvent());
+      await settle();
+      expect(CartBloc(prefs: prefs).state.items, isEmpty);
     });
 
     test('corrupt cart data gives an empty cart', () async {
       final prefs = await _prefs({'cart_items': 'oops'});
-      expect(CartProvider(prefs: prefs).isEmpty, isTrue);
+      expect(CartBloc(prefs: prefs).state.items, isEmpty);
     });
 
     test('favorites are restored by a new provider', () async {

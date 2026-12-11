@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../models/drink.dart';
-import '../providers/cart_provider.dart';
+import '../blocs/cart/cart_bloc.dart';
+import '../blocs/cart/cart_event.dart';
 import '../widgets/drink_banner.dart';
 import '../widgets/swipe_delete_background.dart';
 
 /// Screen 2 of Lab 9: the global cart.
 ///
-/// It has no constructor parameters: all data comes from [CartProvider].
+/// It has no constructor parameters: all data comes from [CartBloc].
 /// Everything done here (remove, clear, quantity) is instantly visible on the
-/// catalog screen too, because both watch the same provider.
+/// catalog screen too, because both listen to the same bloc.
 class CartScreen extends StatelessWidget {
   const CartScreen({super.key});
 
@@ -34,30 +35,32 @@ class CartScreen extends StatelessWidget {
 
   /// Removes one line and offers UNDO (restores it at the same position).
   void _removeLine(BuildContext context, CartItem item) {
-    final cart = context.read<CartProvider>();
-    final index = cart.removeLine(item);
-    if (index == -1) return;
+    final bloc = context.read<CartBloc>();
+    final backup = bloc.state.items; // copy before the removal, for UNDO
+    if (!backup.contains(item)) return;
+    bloc.add(RemoveLineEvent(item));
     _snack(
       context,
       '${item.drink.name} removed',
       actionLabel: 'UNDO',
-      onAction: () => cart.restoreLine(item, index),
+      onAction: () => bloc.add(RestoreCartEvent(backup)),
     );
   }
 
   void _clearAll(BuildContext context) {
-    final cart = context.read<CartProvider>();
-    final backup = cart.clear();
+    final bloc = context.read<CartBloc>();
+    final backup = bloc.state.items;
+    bloc.add(const ClearCartEvent());
     _snack(
       context,
       'Cart cleared',
       actionLabel: 'UNDO',
-      onAction: () => cart.restoreAll(backup),
+      onAction: () => bloc.add(RestoreCartEvent(backup)),
     );
   }
 
   Future<void> _checkout(BuildContext context) async {
-    final cart = context.read<CartProvider>();
+    final bloc = context.read<CartBloc>();
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final confirmed = await showModalBottomSheet<bool>(
@@ -65,12 +68,12 @@ class CartScreen extends StatelessWidget {
       showDragHandle: true,
       isScrollControlled: true,
       builder: (_) => _OrderSheet(
-        items: List<CartItem>.of(cart.items),
-        total: cart.totalPrice,
+        items: bloc.state.items,
+        total: bloc.state.totalPrice,
       ),
     );
     if (confirmed != true) return;
-    cart.clear();
+    bloc.add(const ClearCartEvent());
     navigator.pop();
     messenger
       ..hideCurrentSnackBar()
@@ -84,7 +87,7 @@ class CartScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // watch = this screen rebuilds on every cart change.
-    final cart = context.watch<CartProvider>();
+    final cart = context.watch<CartBloc>().state;
     final items = cart.items;
 
     return Scaffold(
@@ -144,15 +147,14 @@ class CartScreen extends StatelessWidget {
                             if (item.quantity <= 1) {
                               _removeLine(context, item);
                             } else {
-                              context.read<CartProvider>().changeQuantity(
-                                    item,
-                                    -1,
+                              context.read<CartBloc>().add(
+                                    ChangeQuantityEvent(item, -1),
                                   );
                             }
                           },
-                          onPlus: () => context
-                              .read<CartProvider>()
-                              .changeQuantity(item, 1),
+                          onPlus: () => context.read<CartBloc>().add(
+                                ChangeQuantityEvent(item, 1),
+                              ),
                           onRemove: () => _removeLine(context, item),
                         ),
                       );
@@ -176,7 +178,7 @@ class CartScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('Total (${cart.totalCount})'),
+                          Text('Total (${cart.count})'),
                           Text(
                             formatPrice(cart.totalPrice),
                             style: const TextStyle(

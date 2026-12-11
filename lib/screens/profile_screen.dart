@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 
+import '../blocs/auth/auth_cubit.dart';
+import '../blocs/auth/auth_state.dart';
 import '../models/note_item.dart';
 import '../providers/notes_provider.dart';
 import '../providers/settings_provider.dart';
+import 'login_screen.dart';
 
 /// LAB 11 on ONE screen: user name, dark mode and the notes list.
 /// Everything here survives a cold restart (shared_preferences).
@@ -55,6 +59,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _snack('Name saved');
   }
 
+  /// Forget the session and go back to the login screen.
+  /// The cart and favorites stay: they belong to the device.
+  void _logout() {
+    context.read<AuthCubit>().logout();
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
+
   void _addNote() {
     final text = _noteController.text.trim();
     if (text.isEmpty) return;
@@ -80,6 +95,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final count = notes.notes.length;
+    final auth = context.watch<AuthCubit>().state;
+    final email = auth is AuthSuccess ? auth.email : '';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Profile & Notes')),
@@ -112,6 +129,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               color: scheme.onPrimaryContainer,
                             ),
                           ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // ----- account (LAB 12) -----
+                Card(
+                  margin: EdgeInsets.zero,
+                  elevation: 0,
+                  color: scheme.surfaceContainerHighest,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.account_circle_outlined),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Account', style: textTheme.labelMedium),
+                              Text(
+                                email,
+                                key: const ValueKey('accountEmail'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          key: const ValueKey('logoutButton'),
+                          onPressed: _logout,
+                          icon: const Icon(Icons.logout),
+                          label: const Text('Log out'),
                         ),
                       ],
                     ),

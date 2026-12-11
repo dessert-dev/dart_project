@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../models/drink.dart';
 import '../models/product.dart';
 import '../models/sort_mode.dart';
-import '../providers/cart_provider.dart';
+import '../blocs/cart/cart_bloc.dart';
+import '../blocs/cart/cart_event.dart';
+import '../blocs/cart/cart_state.dart';
 import '../providers/favorites_provider.dart';
 import '../services/product_service.dart';
 import '../widgets/catalog_grid_card.dart';
@@ -161,15 +163,17 @@ class _ProductListScreenState extends State<ProductListScreen> {
   /// "Add to Cart" toggle: in the cart -> remove every size, with UNDO;
   /// products with sizes -> S / M / L sheet first; others -> add right away.
   Future<void> _toggleCart(Product product) async {
-    final cart = context.read<CartProvider>();
+    final bloc = context.read<CartBloc>();
     final drink = product.toDrink();
 
-    if (cart.contains(drink.id)) {
-      final removed = cart.removeDrink(drink.id);
+    if (bloc.state.contains(drink.id)) {
+      // Copy of the cart BEFORE the removal: UNDO restores it exactly.
+      final backup = bloc.state.items;
+      bloc.add(RemoveProductEvent(drink.id));
       _snack(
         '${drink.name} removed from cart',
         actionLabel: 'UNDO',
-        onAction: () => cart.restoreLines(removed),
+        onAction: () => bloc.add(RestoreCartEvent(backup)),
       );
       return;
     }
@@ -181,7 +185,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       size = picked;
     }
 
-    cart.add(drink, size, 1);
+    bloc.add(AddProductEvent(product, size: size));
     _snack(
       drink.hasSizes
           ? '${drink.name} (${size.label}) added to cart'
@@ -297,7 +301,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   Widget _buildList(
     List<Product> items,
-    CartProvider cart,
+    CartState cart,
     FavoritesProvider favorites,
   ) {
     return ListView.separated(
@@ -328,7 +332,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   Widget _buildGrid(
     List<Product> items,
-    CartProvider cart,
+    CartState cart,
     FavoritesProvider favorites,
   ) {
     return GridView.builder(
@@ -363,7 +367,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
   }
 
   /// State 2 of 3: the feed with every catalog feature.
-  Widget _buildSuccess(CartProvider cart, FavoritesProvider favorites) {
+  Widget _buildSuccess(CartState cart, FavoritesProvider favorites) {
     final visible = _visibleFor(favorites);
 
     return Column(
@@ -405,9 +409,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cart = context.watch<CartProvider>();
+    final cart = context.watch<CartBloc>().state;
     final favorites = context.watch<FavoritesProvider>();
-    final count = cart.totalCount;
     final showTools = _state == LoadState.success;
 
     return Scaffold(
@@ -451,10 +454,14 @@ class _ProductListScreenState extends State<ProductListScreen> {
           IconButton(
             tooltip: 'Cart',
             onPressed: _openCart,
-            icon: Badge(
-              isLabelVisible: count > 0,
-              label: Text('$count'),
-              child: const Icon(Icons.shopping_cart_outlined),
+            // Live counter: only the badge rebuilds, and only when count changes.
+            icon: BlocBuilder<CartBloc, CartState>(
+              buildWhen: (a, b) => a.count != b.count,
+              builder: (context, state) => Badge(
+                isLabelVisible: state.count > 0,
+                label: Text('${state.count}'),
+                child: const Icon(Icons.shopping_cart_outlined),
+              ),
             ),
           ),
           const SizedBox(width: 8),
