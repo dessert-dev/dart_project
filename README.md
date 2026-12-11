@@ -29,10 +29,10 @@ quantity, sticky **Add to Cart** bar (the SnackBar *CART* action opens the cart)
 **Share** (`narxoz://store/product/{id}`).
 
 ## Cart and favorites
-Global `CartProvider` (Lab 9): swipe a line away (UNDO), quantity buttons, *Clear All* (UNDO),
+Global `CartBloc` (Lab 12, was `CartProvider` in Lab 9): swipe a line away (UNDO), quantity buttons, *Clear All* (UNDO),
 total, **Checkout** sheet. Cart lines have ids `product_<id>`.
-`FavoritesProvider` keeps the favorite product ids. Both providers sit above `MaterialApp`
-(`MultiProvider`).
+`FavoritesProvider` keeps the favorite product ids. The blocs and the providers sit above
+`MaterialApp` (`MultiBlocProvider` + `MultiProvider`).
 
 ## Lab 11: offline persistence
 Package `shared_preferences`. `main()` calls `WidgetsFlutterBinding.ensureInitialized()` and loads
@@ -43,6 +43,22 @@ Package `shared_preferences`. `main()` calls `WidgetsFlutterBinding.ensureInitia
 - Cart (`cart_items`) and favorites (`favorite_ids`) are saved too and restored on a cold start.
 - The menu itself is NOT cached: airplane mode still shows the error screen + Retry (LAB 10).
 - Keys live in `lib/services/local_storage.dart`. Defense notes: `DEFENSE_LAB11.md`.
+
+## Lab 12: BLoC
+Packages `flutter_bloc` and `equatable`. Provider stays for simple shared state (theme, notes,
+favorites); BLoC is used for the auth flow and the cart business logic.
+- **Login** (`screens/login_screen.dart`, `blocs/auth/`): `AuthCubit` with the states
+  `AuthInitial / AuthLoading / AuthSuccess(username, email) / AuthError(message)` (Equatable).
+  `login()` checks `student@narxoz.kz` / `123456`, emits `AuthLoading`, waits ~1.5 s, then success or error.
+  `BlocConsumer`: red floating SnackBar on error, navigation to the menu on success, spinner instead of
+  the button while loading. Only the e-mail is remembered (`auth_email`); never the password
+  (passwords/tokens belong in Keychain/KeyStore, e.g. `flutter_secure_storage`).
+- **Cart** (`blocs/cart/`): `CartBloc` with events `AddProductEvent`, `RemoveProductEvent`,
+  `ClearCartEvent` (+ `RemoveLineEvent`, `ChangeQuantityEvent`, `RestoreCartEvent` for UNDO) and the
+  immutable `CartState(items, totalPrice, count)`. AppBar badge = `BlocBuilder<CartBloc, CartState>`.
+  The cart is still saved to `cart_items` (LAB 11).
+- **Log out**: Profile screen, Account section. The cart and favorites stay on the device.
+- Demo account: `student@narxoz.kz` / `123456`. Defense notes: `DEFENSE_LAB12.md`.
 
 ## Endpoint
 ```
@@ -61,20 +77,21 @@ restart in Airplane mode (error screen); turn it off and press **Retry Connectio
 ## Structure
 ```
 lib/
-  main.dart                       async main (prefs pre-load), MultiProvider, light/dark MaterialApp
+  main.dart                       async main (prefs pre-load), MultiBlocProvider + MultiProvider, light/dark MaterialApp
+  blocs/      auth/ (auth_cubit, auth_state), cart/ (cart_bloc, cart_event, cart_state)   LAB 12
   models/     drink.dart (Drink, CartItem, formatPrice), note_item.dart, product.dart (fromJson, toDrink), sort_mode.dart
-  providers/  cart_provider.dart, favorites_provider.dart, settings_provider.dart, notes_provider.dart
+  providers/  favorites_provider.dart, settings_provider.dart, notes_provider.dart
   services/   product_service.dart (http + timeout + error handling), local_storage.dart (prefs keys)
   screens/    product_list_screen.dart (home), product_detail_screen.dart, cart_screen.dart,
-              profile_screen.dart (LAB 11: name, dark mode, notes)
+              login_screen.dart (LAB 12), profile_screen.dart (LAB 11: name, dark mode, notes; LAB 12: log out)
   widgets/    catalog_list_tile, catalog_grid_card, catalog_header, size_picker_sheet,
               drink_banner, product_image, image_carousel, share_sheet, error_view,
               empty_favorites, no_results, mini_icon_button, swipe_*_background
 api/menu.json   the menu served to the app
 assets/images/  18 pictures (640x640 jpg)
-test/           menu_test, cart_provider_test, favorites_provider_test,
-                product_test, product_service_test, product_image_test,
-                lab11_storage_test, profile_screen_test
+test/           menu_test, favorites_provider_test, product_test, product_service_test,
+                product_image_test, lab11_storage_test, profile_screen_test,
+                auth_cubit_test, cart_bloc_test, login_screen_test (LAB 12), test_helpers
 ```
 
 ## Run
@@ -83,6 +100,6 @@ flutter pub get
 flutter run -d chrome     # or any emulator
 flutter test
 ```
-Screen state: `StatefulWidget` + `setState`. Shared state (cart, favorites): `provider`.
+Screen state: `StatefulWidget` + `setState`. Auth and cart: `flutter_bloc`; other shared state (favorites, theme, notes): `provider`.
 Colors come from `Theme.of(context).colorScheme`, so every screen works in light and dark.
 Note: keep the project path free of special characters such as "№".
