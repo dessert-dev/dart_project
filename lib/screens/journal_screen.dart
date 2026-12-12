@@ -9,6 +9,7 @@ import '../services/location_service.dart';
 import '../services/photo_service.dart';
 import '../widgets/journal_photo.dart';
 import '../widgets/swipe_delete_background.dart';
+import 'photo_viewer_screen.dart';
 import 'web_camera_screen.dart';
 
 /// LAB 13: photo journal. Take / pick a photo, fetch GPS, write a caption and
@@ -226,10 +227,16 @@ class _JournalScreenState extends State<JournalScreen> {
 
   // ------------------------------------------------------------------- build
 
-  static String _coords(JournalEntry e) => e.hasLocation
-      ? '${e.latitude!.toStringAsFixed(6)}, ${e.longitude!.toStringAsFixed(6)}'
-          '${e.accuracy == null ? '' : ' · ±${e.accuracy!.round()} m'}'
-      : 'No location';
+  static String _coords(JournalEntry e) => PhotoViewerScreen.coordsText(e);
+
+  void _openPhoto(JournalEntry entry) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => PhotoViewerScreen(entry: entry),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -429,45 +436,57 @@ class _JournalScreenState extends State<JournalScreen> {
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         elevation: 0,
                         color: scheme.surfaceContainerHighest,
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 64,
-                                height: 64,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: JournalPhoto(path: entry.imagePath),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          key: ValueKey('openEntry_${entry.id}'),
+                          onTap: () => _openPhoto(entry), // full screen
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 64,
+                                  height: 64,
+                                  child: Hero(
+                                    tag: PhotoViewerScreen.heroTag(entry),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child:
+                                          JournalPhoto(path: entry.imagePath),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      entry.caption,
-                                      style: textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w700,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        entry.caption,
+                                        style: textTheme.titleSmall?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
-                                    ),
-                                    Text(
-                                      _coords(entry),
-                                      style: textTheme.bodySmall,
-                                    ),
-                                    Text(
-                                      JournalProvider.formatDate(
-                                        entry.createdAt,
+                                      Text(
+                                        _coords(entry),
+                                        style: textTheme.bodySmall,
                                       ),
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
+                                      Text(
+                                        JournalProvider.formatDate(
+                                          entry.createdAt,
+                                        ),
+                                        style: textTheme.bodySmall?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                                Icon(Icons.open_in_full,
+                                    size: 18, color: scheme.onSurfaceVariant),
+                              ],
+                            ),
                           ),
                         ),
                       ),

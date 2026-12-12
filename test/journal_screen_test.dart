@@ -11,6 +11,7 @@ import 'package:coffee_house/main.dart';
 import 'package:coffee_house/models/journal_entry.dart';
 import 'package:coffee_house/providers/journal_provider.dart';
 import 'package:coffee_house/screens/journal_screen.dart';
+import 'package:coffee_house/screens/photo_viewer_screen.dart';
 import 'package:coffee_house/services/location_service.dart';
 import 'package:coffee_house/services/photo_service.dart';
 
@@ -350,6 +351,37 @@ void main() {
       tester.getTopLeft(find.text('second')).dy,
       lessThan(tester.getTopLeft(find.text('first')).dy),
     );
+  });
+
+  testWidgets('tap on a saved entry opens the photo full screen',
+      (tester) async {
+    await _bigView(tester);
+    final prefs = await mockPrefs();
+    final journal = JournalProvider(prefs)..add(_entry('1', 'Latte art'));
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: journal,
+        child: MaterialApp(
+            home: JournalScreen(
+          locationService: FakeLocation(),
+          photoService: FakePhotos(),
+        )),
+      ),
+    );
+    final tile = find.byKey(const ValueKey('openEntry_1'));
+    await tester.scrollUntilVisible(tile, 100,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PhotoViewerScreen), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget); // zoom
+    expect(find.text('43.236900, 76.909900 · ±5 m'), findsOneWidget);
+    expect(find.text('2026-12-12 14:05'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton)); // top-left back arrow
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoViewerScreen), findsNothing);
   });
 
   testWidgets('swipe to delete + UNDO', (tester) async {
