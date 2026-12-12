@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -51,6 +52,12 @@ class PhotoService {
   /// The picker returns a file in the CACHE folder, which the OS may clear.
   /// On Android / iOS copy it to the documents folder; on web keep the url.
   Future<String> _keep(XFile file) async {
+    if (kIsWeb) {
+      // A blob: url dies on page reload; a data: url can be saved.
+      final bytes = await file.readAsBytes();
+      final type = file.mimeType ?? 'image/jpeg';
+      return 'data:$type;base64,${base64Encode(bytes)}';
+    }
     if (!_isMobile) return file.path;
     final docs = await getApplicationDocumentsDirectory();
     final dir = Directory('${docs.path}/journal');

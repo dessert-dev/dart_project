@@ -23,6 +23,13 @@ class JournalPhoto extends StatelessWidget {
                 color: scheme.onSurfaceVariant),
           ),
         );
+    if (path.startsWith('data:')) {
+      // Web photo saved as a data: url (webcam or gallery in the browser).
+      final data = Uri.tryParse(path)?.data;
+      if (data == null) return broken(context, 'bad data url', null);
+      return Image.memory(data.contentAsBytes(),
+          fit: fit, gaplessPlayback: true, errorBuilder: broken);
+    }
     return kIsWeb
         ? Image.network(path, fit: fit, errorBuilder: broken)
         : Image.file(File(path), fit: fit, errorBuilder: broken);

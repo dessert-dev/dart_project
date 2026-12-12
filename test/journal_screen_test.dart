@@ -192,6 +192,29 @@ void main() {
     expect(find.text('Could not get location'), findsOneWidget);
   });
 
+  testWidgets('photo preview: Retake picks again, Remove clears the draft',
+      (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos();
+    final location = FakeLocation()
+      ..gate = (Completer<GeoFix>()..complete(_fix));
+    await tester.pumpWidget(
+        _app(await mockPrefs(), photos: photos, location: location));
+    await _takePhoto(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('No photo yet'), findsNothing);
+
+    photos.lastSource = null;
+    await tester.tap(find.byKey(const ValueKey('retakePhoto')));
+    await tester.pumpAndSettle();
+    expect(photos.lastSource, ImageSource.camera);
+
+    await tester.tap(find.byKey(const ValueKey('removePhoto')));
+    await tester.pumpAndSettle();
+    expect(find.text('No photo yet'), findsOneWidget);
+    expect(find.text('Location not fetched'), findsOneWidget);
+  });
+
   testWidgets('cancelled picker: nothing changes', (tester) async {
     await _bigView(tester);
     final photos = FakePhotos(const PhotoResult(PhotoStatus.cancelled));

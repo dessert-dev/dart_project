@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,7 @@ import '../services/location_service.dart';
 import '../services/photo_service.dart';
 import '../widgets/journal_photo.dart';
 import '../widgets/swipe_delete_background.dart';
+import 'web_camera_screen.dart';
 
 /// LAB 13: photo journal. Take / pick a photo, fetch GPS, write a caption and
 /// save the entry to the diary below. One scrollable list for the whole screen.
@@ -87,7 +89,11 @@ class _JournalScreenState extends State<JournalScreen> {
   // ------------------------------------------------------------------ photo
 
   Future<void> _pick(ImageSource source) async {
-    final result = await widget.photoService.pick(source);
+    // In the browser "Take Photo" opens our webcam screen; on Android / iOS
+    // image_picker opens the system camera app.
+    final result = kIsWeb && source == ImageSource.camera
+        ? await _takeWebPhoto()
+        : await widget.photoService.pick(source);
     if (!mounted) return; // the screen may be closed while the camera is open
     switch (result.status) {
       case PhotoStatus.ok:
@@ -109,6 +115,25 @@ class _JournalScreenState extends State<JournalScreen> {
           openSettings: widget.photoService.openSettings,
         );
     }
+  }
+
+  /// Drops the draft photo (and its location) without saving anything.
+  void _removePhoto() {
+    setState(() {
+      _photoPath = null;
+      _fix = null;
+      _fixTime = null;
+    });
+  }
+
+  Future<PhotoResult> _takeWebPhoto() async {
+    final url = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const WebCameraScreen()),
+    );
+    return url == null
+        ? const PhotoResult(PhotoStatus.cancelled)
+        : PhotoResult(PhotoStatus.ok, url);
   }
 
   // --------------------------------------------------------------- location
@@ -275,7 +300,35 @@ class _JournalScreenState extends State<JournalScreen> {
                               ),
                             ),
                           )
-                        : JournalPhoto(path: _photoPath!),
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              JournalPhoto(path: _photoPath!),
+                              // Retake / remove the draft photo.
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: Row(
+                                  children: [
+                                    IconButton.filledTonal(
+                                      key: const ValueKey('retakePhoto'),
+                                      tooltip: 'Retake',
+                                      onPressed: () =>
+                                          _pick(ImageSource.camera),
+                                      icon: const Icon(Icons.refresh),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    IconButton.filledTonal(
+                                      key: const ValueKey('removePhoto'),
+                                      tooltip: 'Remove photo',
+                                      onPressed: _removePhoto,
+                                      icon: const Icon(Icons.close),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                 ),
                 const SizedBox(height: 12),
