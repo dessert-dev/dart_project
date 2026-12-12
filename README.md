@@ -60,7 +60,16 @@ favorites); BLoC is used for the auth flow and the cart business logic.
 - **Log out**: Profile screen, Account section. The cart and favorites stay on the device.
 - Demo account: `student@narxoz.kz` / `123456`. Defense notes: `DEFENSE_LAB12.md`.
 
-## Endpoint
+## Lab 13: Camera & GPS
+Packages `image_picker`, `geolocator`, `permission_handler`, `path_provider`.
+- **Photo Journal** (`screens/journal_screen.dart`): open it from Profile -> **Photo Journal** tile.
+  **Take Photo** (camera) / **Pick Gallery** (`imageQuality: 80, maxWidth: 1080`), preview in a rounded frame,
+  **Fetch Current GPS Location** (also runs automatically after a photo): latitude, longitude, accuracy.
+  Caption + **Save Entry to Diary** adds an entry to the feed (thumbnail, caption, coordinates, time);
+  swipe left to delete, UNDO restores. Entries are saved in `journal_entries` (`JournalProvider`, JSON).
+- **Permissions**: Android manifest (`CAMERA`, `ACCESS_FINE/COARSE_LOCATION`, `READ_MEDIA_IMAGES`,
+  `READ_EXTERNAL_STORAGE` up to API 32), iOS `Info.plist` usage descriptions. Runtime flow: camera via
+  `permission_handler`, location via `geolocator\## Endpoint
 ```
 flutter run                                                            # menu.json from GitHub
 flutter run --dart-define=MENU_URL=https://fakestoreapi.com/products   # FakeStore demo
@@ -79,19 +88,22 @@ restart in Airplane mode (error screen); turn it off and press **Retry Connectio
 lib/
   main.dart                       async main (prefs pre-load), MultiBlocProvider + MultiProvider, light/dark MaterialApp
   blocs/      auth/ (auth_cubit, auth_state), cart/ (cart_bloc, cart_event, cart_state)   LAB 12
-  models/     drink.dart (Drink, CartItem, formatPrice), note_item.dart, product.dart (fromJson, toDrink), sort_mode.dart
-  providers/  favorites_provider.dart, settings_provider.dart, notes_provider.dart
-  services/   product_service.dart (http + timeout + error handling), local_storage.dart (prefs keys)
+  models/     drink.dart (Drink, CartItem, formatPrice), note_item.dart, journal_entry.dart (LAB 13), product.dart (fromJson, toDrink), sort_mode.dart
+  providers/  favorites_provider.dart, settings_provider.dart, notes_provider.dart, journal_provider.dart (LAB 13)
+  services/   product_service.dart (http + timeout + error handling), local_storage.dart (prefs keys),
+              photo_service.dart, location_service.dart (LAB 13: camera/gallery, GPS)
   screens/    product_list_screen.dart (home), product_detail_screen.dart, cart_screen.dart,
-              login_screen.dart (LAB 12), profile_screen.dart (LAB 11: name, dark mode, notes; LAB 12: log out)
+              login_screen.dart (LAB 12), journal_screen.dart (LAB 13), profile_screen.dart (LAB 11: name, dark mode, notes; LAB 12: log out)
   widgets/    catalog_list_tile, catalog_grid_card, catalog_header, size_picker_sheet,
               drink_banner, product_image, image_carousel, share_sheet, error_view,
-              empty_favorites, no_results, mini_icon_button, swipe_*_background
+              empty_favorites, no_results, journal_photo (LAB 13), mini_icon_button, swipe_*_background
 api/menu.json   the menu served to the app
 assets/images/  18 pictures (640x640 jpg)
+ios/            generated for LAB 13 (Info.plist usage descriptions); android/ manifest has the LAB 13 permissions
 test/           menu_test, favorites_provider_test, product_test, product_service_test,
                 product_image_test, lab11_storage_test, profile_screen_test,
-                auth_cubit_test, cart_bloc_test, login_screen_test (LAB 12), test_helpers
+                auth_cubit_test, cart_bloc_test, login_screen_test (LAB 12),
+                journal_provider_test, journal_screen_test (LAB 13), test_helpers
 ```
 
 ## Run
