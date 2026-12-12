@@ -1,0 +1,405 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:coffee_house/main.dart';
+import 'package:coffee_house/models/journal_entry.dart';
+import 'package:coffee_house/providers/journal_provider.dart';
+import 'package:coffee_house/screens/journal_screen.dart';
+import 'package:coffee_house/services/location_service.dart';
+import 'package:coffee_house/services/photo_service.dart';
+
+import 'test_helpers.dart';
+
+class FakePhotos extends PhotoService {
+  PhotoResult result;
+  ImageSource? lastSource;
+  int settingsOpened = 0;
+
+  FakePhotos(
+      [this.result = const PhotoResult(PhotoStatus.ok, '/fake/coffee.jpg')]);
+
+  @override
+  Future<PhotoResult> pick(ImageSource source) async {
+    lastSource = source;
+    return result;
+  }
+
+  @override
+  Future<bool> openSettings() async {
+    settingsOpened++;
+    return true;
+  }
+}
+
+/// Overrides only the low-level calls: the real [fetch] flow is tested.
+class FakeLocation extends LocationService {
+  bool serviceEnabled = true;
+  LocationPermission permission = LocationPermission.whileInUse;
+  Completer<GeoFix>? gate;
+  Object? error;
+  int locationSettingsOpened = 0;
+  int appSettingsOpened = 0;
+
+  @override
+  Future<bool> isServiceEnabled() async => serviceEnabled;
+
+  @override
+  Future<LocationPermission> checkPermission() async => permission;
+
+  @override
+  Future<LocationPermission> requestPermission() async => permission;
+
+  @override
+  Future<GeoFix> getCurrentPosition() {
+    if (error != null) return Future.error(error!);
+    return (gate ??= Completer<GeoFix>()).future;
+  }
+
+  @override
+  Future<bool> openLocationSettings() async {
+    locationSettingsOpened++;
+    return true;
+  }
+
+  @override
+  Future<bool> openAppSettings() async {
+    appSettingsOpened++;
+    return true;
+  }
+}
+
+const _fix = GeoFix(
+  latitude: 43.2369,
+  longitude: 76.9099,
+  accuracy: 5,
+  altitude: 700,
+);
+
+Widget _app(
+  SharedPreferences prefs, {
+  FakeLocation? location,
+  FakePhotos? photos,
+  double textScale = 1.0,
+  ThemeMode mode = ThemeMode.light,
+}) {
+  return ChangeNotifierProvider(
+    create: (_) => JournalProvider(prefs),
+    child: MaterialApp(
+      themeMode: mode,
+      theme: ThemeData(useMaterial3: true),
+      darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(textScale),
+        ),
+        child: child!,
+      ),
+      home: JournalScreen(
+        locationService: location ?? FakeLocation(),
+        photoService: photos ?? FakePhotos(),
+      ),
+    ),
+  );
+}
+
+Future<void> _bigView(WidgetTester tester,
+    [Size size = const Size(800, 1600)]) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+Future<void> _takePhoto(WidgetTester tester) async {
+  final finder = find.byKey(const ValueKey('takePhotoButton'));
+  await tester.scrollUntilVisible(finder, 100,
+      scrollable: find.byType(Scrollable).first);
+  await tester.tap(finder);
+  await tester.pump();
+}
+
+JournalEntry _entry(String id, String caption) => JournalEntry(
+      id: id,
+      imagePath: '/fake/$id.jpg',
+      caption: caption,
+      latitude: 43.2369,
+      longitude: 76.9099,
+      accuracy: 5,
+      createdAt: DateTime(2026, 12, 12, 14, 5),
+    );
+
+void main() {
+  testWidgets('initially: placeholder, no location, save disabled, empty feed',
+      (tester) async {
+    await _bigView(tester);
+    await tester.pumpWidget(_app(await mockPrefs()));
+    expect(find.text('Photo Journal'), findsOneWidget);
+    expect(find.text('No photo yet'), findsOneWidget);
+    expect(find.byIcon(Icons.photo_camera_outlined), findsOneWidget);
+    expect(find.text('Location not fetched'), findsOneWidget);
+    expect(find.text('No entries yet'), findsOneWidget);
+    final save = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('saveEntryButton')),
+    );
+    expect(save.onPressed, isNull);
+  });
+
+  testWidgets('photo -> preview + automatic GPS: spinner, then coordinates',
+      (tester) async {
+    await _bigView(tester);
+    final location = FakeLocation();
+    final photos = FakePhotos();
+    await tester.pumpWidget(
+        _app(await mockPrefs(), location: location, photos: photos));
+
+    await _takePhoto(tester);
+    await tester.pump();
+    expect(photos.lastSource, ImageSource.camera);
+    expect(find.text('No photo yet'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const ValueKey('fetchGpsButton')))
+          .onPressed,
+      isNull,
+    );
+
+    location.gate!.complete(_fix);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('43.236900'), findsOneWidget);
+    expect(find.text('76.909900'), findsOneWidget);
+    expect(find.text('±5 m'), findsOneWidget);
+    expect(tester.takeException(), isNull); // missing file -> errorBuilder
+  });
+
+  testWidgets('Pick Gallery uses the gallery source', (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos();
+    final location = FakeLocation()..error = StateError('x');
+    await tester.pumpWidget(
+        _app(await mockPrefs(), photos: photos, location: location));
+    await tester.tap(find.byKey(const ValueKey('pickGalleryButton')));
+    await tester.pumpAndSettle();
+    expect(photos.lastSource, ImageSource.gallery);
+    // a failing GPS never crashes: SnackBar
+    expect(find.text('Could not get location'), findsOneWidget);
+  });
+
+  testWidgets('cancelled picker: nothing changes', (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos(const PhotoResult(PhotoStatus.cancelled));
+    await tester.pumpWidget(_app(await mockPrefs(), photos: photos));
+    await _takePhoto(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('No photo yet'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('GPS off: SnackBar with Settings action', (tester) async {
+    await _bigView(tester);
+    final location = FakeLocation()..serviceEnabled = false;
+    await tester.pumpWidget(_app(await mockPrefs(), location: location));
+    await tester.tap(find.byKey(const ValueKey('fetchGpsButton')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Location services are off'), findsOneWidget);
+    await tester.tap(find.text('Settings'));
+    await tester.pump();
+    expect(location.locationSettingsOpened, 1);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('location denied: SnackBar', (tester) async {
+    await _bigView(tester);
+    final location = FakeLocation()..permission = LocationPermission.denied;
+    await tester.pumpWidget(_app(await mockPrefs(), location: location));
+    await tester.tap(find.byKey(const ValueKey('fetchGpsButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('Location permission denied'), findsOneWidget);
+  });
+
+  testWidgets('location deniedForever: dialog with Open settings',
+      (tester) async {
+    await _bigView(tester);
+    final location = FakeLocation()
+      ..permission = LocationPermission.deniedForever;
+    await tester.pumpWidget(_app(await mockPrefs(), location: location));
+    await tester.tap(find.byKey(const ValueKey('fetchGpsButton')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    expect(location.appSettingsOpened, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('location timeout: SnackBar', (tester) async {
+    await _bigView(tester);
+    final location = FakeLocation()..error = TimeoutException('slow');
+    await tester.pumpWidget(_app(await mockPrefs(), location: location));
+    await tester.tap(find.byKey(const ValueKey('fetchGpsButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not get location'), findsOneWidget);
+  });
+
+  testWidgets('camera permanently denied: dialog -> Open settings',
+      (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos(const PhotoResult(PhotoStatus.permanentlyDenied));
+    await tester.pumpWidget(_app(await mockPrefs(), photos: photos));
+    await _takePhoto(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Camera permission needed'), findsOneWidget);
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    expect(photos.settingsOpened, 1);
+    expect(find.text('No photo yet'), findsOneWidget);
+  });
+
+  testWidgets('camera denied: SnackBar', (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos(const PhotoResult(PhotoStatus.denied));
+    await tester.pumpWidget(_app(await mockPrefs(), photos: photos));
+    await _takePhoto(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Camera permission denied'), findsOneWidget);
+  });
+
+  testWidgets('save: caption required, then entry on top and draft cleared',
+      (tester) async {
+    await _bigView(tester);
+    final prefs = await mockPrefs();
+    final location = FakeLocation();
+    await tester.pumpWidget(_app(prefs, location: location));
+    await _takePhoto(tester);
+    location.gate!.complete(_fix);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('saveEntryButton')));
+    await tester.pump();
+    expect(find.text('Write a caption first'), findsOneWidget);
+    expect(find.text('No entries yet'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('captionField')),
+      'Morning latte',
+    );
+    await tester.tap(find.byKey(const ValueKey('saveEntryButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No entries yet'), findsNothing);
+    expect(find.text('Morning latte'), findsOneWidget); // in the feed only
+    expect(find.text('43.236900, 76.909900 · ±5 m'), findsOneWidget);
+    // draft cleared
+    expect(find.text('No photo yet'), findsOneWidget);
+    expect(find.text('Location not fetched'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('saveEntryButton')))
+          .onPressed,
+      isNull,
+    );
+    expect(prefs.getString('journal_entries'), contains('Morning latte'));
+  });
+
+  testWidgets('entry without GPS shows "No location"; newest first',
+      (tester) async {
+    await _bigView(tester);
+    final location = FakeLocation()..error = StateError('no gps');
+    await tester.pumpWidget(_app(await mockPrefs(), location: location));
+    for (final caption in ['first', 'second']) {
+      await _takePhoto(tester);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const ValueKey('captionField')), caption);
+      await tester.tap(find.byKey(const ValueKey('saveEntryButton')));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('No location'), findsNWidgets(2));
+    expect(
+      tester.getTopLeft(find.text('second')).dy,
+      lessThan(tester.getTopLeft(find.text('first')).dy),
+    );
+  });
+
+  testWidgets('swipe to delete + UNDO', (tester) async {
+    await _bigView(tester);
+    final prefs = await mockPrefs();
+    final journal = JournalProvider(prefs)..add(_entry('1', 'Latte art'));
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: journal,
+        child: MaterialApp(
+            home: JournalScreen(
+          locationService: FakeLocation(),
+          photoService: FakePhotos(),
+        )),
+      ),
+    );
+    expect(find.text('Latte art'), findsOneWidget);
+    expect(find.text('2026-12-12 14:05'), findsOneWidget);
+
+    await tester.drag(find.text('Latte art'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Latte art'), findsNothing);
+    expect(find.text('No entries yet'), findsOneWidget);
+    expect(find.text('Entry deleted'), findsOneWidget);
+    expect(prefs.getString('journal_entries'), isNot(contains('Latte art')));
+
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(find.text('Latte art'), findsOneWidget);
+    expect(prefs.getString('journal_entries'), contains('Latte art'));
+  });
+
+  testWidgets('Profile tile opens the Photo Journal', (tester) async {
+    await _bigView(tester);
+    final prefs = await mockPrefs(loggedIn);
+    await tester.pumpWidget(CoffeeApp(prefs: prefs));
+    await tester.tap(find.byTooltip('Profile & Notes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Coffee photos with location'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('journalTile')));
+    await tester.pumpAndSettle();
+    expect(find.byType(JournalScreen), findsOneWidget);
+    expect(find.text('No entries yet'), findsOneWidget);
+  });
+
+  for (final dark in [false, true]) {
+    for (final width in [320.0, 390.0, 1024.0]) {
+      for (final scale in [1.0, 1.5]) {
+        testWidgets(
+            'no overflow: width $width, text x$scale, '
+            '${dark ? 'dark' : 'light'}', (tester) async {
+          await _bigView(tester, Size(width, 700));
+          final prefs = await mockPrefs({
+            'journal_entries':
+                '[${'{"id":"1","imagePath":"/x.jpg","caption":"A very long '
+                    'caption about the best flat white of the whole week",'
+                    '"latitude":43.2369,"longitude":76.9099,"accuracy":5.0,'
+                    '"createdAt":"2026-12-12T14:05:00.000"}'}]',
+          });
+          final location = FakeLocation();
+          await tester.pumpWidget(_app(
+            prefs,
+            location: location,
+            textScale: scale,
+            mode: dark ? ThemeMode.dark : ThemeMode.light,
+          ));
+          await _takePhoto(tester);
+          location.gate!.complete(_fix);
+          await tester.pumpAndSettle();
+          expect(find.text('±5 m'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  }
+}

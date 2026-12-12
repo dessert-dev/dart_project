@@ -7,6 +7,7 @@ import '../blocs/auth/auth_state.dart';
 import '../models/note_item.dart';
 import '../providers/notes_provider.dart';
 import '../providers/settings_provider.dart';
+import 'journal_screen.dart';
 import 'login_screen.dart';
 
 /// LAB 11 on ONE screen: user name, dark mode and the notes list.
@@ -202,6 +203,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   value: settings.isDarkMode,
                   onChanged: (v) =>
                       context.read<SettingsProvider>().setDarkMode(v),
+                ),
+                // ----- photo journal (LAB 13) -----
+                Card(
+                  margin: EdgeInsets.zero,
+                  elevation: 0,
+                  color: scheme.surfaceContainerHighest,
+                  child: ListTile(
+                    key: const ValueKey('journalTile'),
+                    leading: const Icon(Icons.photo_camera_outlined),
+                    title: const Text('Photo Journal'),
+                    subtitle: const Text('Coffee photos with location'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const JournalScreen(),
+                      ),
+                    ),
+                  ),
                 ),
                 const Divider(),
 

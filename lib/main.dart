@@ -7,6 +7,7 @@ import 'blocs/auth/auth_cubit.dart';
 import 'blocs/auth/auth_state.dart';
 import 'blocs/cart/cart_bloc.dart';
 import 'providers/favorites_provider.dart';
+import 'providers/journal_provider.dart';
 import 'providers/notes_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/login_screen.dart';
@@ -63,6 +64,7 @@ class CoffeeApp extends StatelessWidget {
         providers: [
           ChangeNotifierProvider(create: (_) => SettingsProvider(prefs)),
           ChangeNotifierProvider(create: (_) => NotesProvider(prefs)),
+          ChangeNotifierProvider(create: (_) => JournalProvider(prefs)),
           ChangeNotifierProvider(
             create: (_) => FavoritesProvider(prefs: prefs),
           ),
